@@ -28,6 +28,7 @@ module fpnew_mxdotp_multi_param
   parameter fpnew_pkg::pipe_config_t PipeConfig  = fpnew_pkg::BEFORE,
   parameter int unsigned             L1Width     = $clog2(VectorSize) + PROD_SHIFT_WIDTH,
   parameter bit                      L1Wrap      = 1'b0,
+  parameter int unsigned             L1MsbOffset = 0,
   parameter type                     TagType     = logic,
   parameter type                     AuxType     = logic,
   // Do not change the following parameters
@@ -136,6 +137,7 @@ module fpnew_mxdotp_multi_param
   `define L1_MAX(a, b) (((a) > (b)) ? (a) : (b))
   `define L1_MIN(a, b) (((a) < (b)) ? (a) : (b))
   localparam int   L1_W        = int'(L1Width) - 1;
+  localparam int   L1_P_MARGIN = 2 + int'(L1MsbOffset);
   localparam int   FP6_ELEMS   = (FP8_LANES ? int'(VectorSize) : 0) + int'(FP6_VECTOR_SIZE);
   localparam int   FP4_ELEMS   = (FP8_LANES ? int'(VectorSize) : 0) + int'(FP6_VECTOR_SIZE) + int'(FP4_VECTOR_SIZE);
   localparam logic L1_EN   [6] = '{FpSrcFmtConfig[fpnew_pkg::FP8], FpSrcFmtConfig[fpnew_pkg::FP8ALT], FpSrcFmtConfig[fpnew_pkg::FP6],
@@ -159,9 +161,9 @@ module fpnew_mxdotp_multi_param
                                    2*(L1_BIAS[3] - 1 + L1_MAN[3]), 2*(L1_BIAS[4] - 1 + L1_MAN[4]), 0};
   localparam int   L1_K    [6] = '{L1_P[0] + $clog2(VectorSize), L1_P[1] + $clog2(VectorSize), L1_P[2] + $clog2(FP6_ELEMS),
                                    L1_P[3] + $clog2(FP6_ELEMS), L1_P[4] + $clog2(FP4_ELEMS), L1_P[5] + $clog2(VectorSize)};
-  localparam int   L1_I    [6] = '{`L1_MIN(`L1_MAX(L1_W, L1_P[0] + 2), L1_K[0]), `L1_MIN(`L1_MAX(L1_W, L1_P[1] + 2), L1_K[1]),
-                                   `L1_MIN(`L1_MAX(L1_W, L1_P[2] + 2), L1_K[2]), `L1_MIN(`L1_MAX(L1_W, L1_P[3] + 2), L1_K[3]),
-                                   `L1_MIN(`L1_MAX(L1_W, L1_P[4] + 2), L1_K[4]), `L1_MIN(`L1_MAX(L1_W, L1_P[5] + 2), L1_K[5])};
+  localparam int   L1_I    [6] = '{`L1_MIN(`L1_MAX(L1_W, L1_P[0] + L1_P_MARGIN), L1_K[0]), `L1_MIN(`L1_MAX(L1_W, L1_P[1] + L1_P_MARGIN), L1_K[1]),
+                                   `L1_MIN(`L1_MAX(L1_W, L1_P[2] + L1_P_MARGIN), L1_K[2]), `L1_MIN(`L1_MAX(L1_W, L1_P[3] + L1_P_MARGIN), L1_K[3]),
+                                   `L1_MIN(`L1_MAX(L1_W, L1_P[4] + L1_P_MARGIN), L1_K[4]), `L1_MIN(`L1_MAX(L1_W, L1_P[5] + L1_P_MARGIN), L1_K[5])};
   localparam int   L1_A    [6] = '{`L1_MIN(L1_W - L1_I[0], int'(ANCHOR)), `L1_MIN(L1_W - L1_I[1], int'(ANCHOR)),
                                    `L1_MIN(L1_W - L1_I[2], int'(ANCHOR)), `L1_MIN(L1_W - L1_I[3], int'(ANCHOR)),
                                    `L1_MIN(L1_W - L1_I[4], int'(ANCHOR)), `L1_MIN(L1_W - L1_I[5], int'(ANCHOR))};
