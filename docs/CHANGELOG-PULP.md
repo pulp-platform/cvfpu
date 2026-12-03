@@ -22,9 +22,11 @@ Versions of the IP in the same major relase are "pin-compatible" with each other
 - `FNF` between two MX-only formats (FP6, FP6ALT, FP4 on both sides) requires both formats in `FpFmtMask`; every other MX conversion only needs them in `MxFpFmtMask` (the `CONV` opgroup block routes the MX element formats to its merged slice). The predefined `RV64D_Xsflt` keeps them out of `FpFmtMask`, so `NumLanes` and `simd_mask_i` are unchanged
 - `DEFAULT_SNITCH_PIPE` is now specified per format: FP6, FP6ALT and FP4 are enabled for `CONV` only and `DISABLED` elsewhere, `ADDMUL` is `MERGED` for FP32/FP64/FP16/FP16ALT only (no FP8/FP8ALT FMA), `DIVSQRT` is `MERGED` for FP32/FP16/FP16ALT only, and the pipeline depths are ADDMUL 2 (FP32/FP64) / 1 (FP16/FP16ALT), DIVSQRT 1, NONCOMP 0, CONV 2, DOTP 3, MXDOTP 3
 - Merged opgroup slices only build lanes for formats whose unit type is `MERGED` for that opgroup
+- `F2M` saturates to the largest finite value for every element format, including FP8 (E5M2), which previously overflowed to infinity (`docs/README.md`: F2M is saturating)
 
 ### Fixed
 - Fix upper-half operand selection of vectorial F2F up-casts in `fpnew_opgroup_multifmt_slice` (`MAX_FP_WIDTH/2` -> `Width/2`)
+- Keep infinities exact (no NX, no largest-finite result) in FP-to-FP conversions of `fpnew_cast_multi` (`F2F`, `CPKAB`, `CPKCD`, `FNF`, `M2F`), as openhwfoundation/cvfpu#140
 
 ## [pulp-v0.3.0] - 2026-07-20
 
