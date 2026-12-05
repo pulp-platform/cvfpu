@@ -683,8 +683,11 @@ module fpnew_cast_multi #(
     if (dst_is_int_q) begin
       // By default right shift mantissa to be an integer
       denorm_shamt = unsigned'(MAX_INT_WIDTH - 1 - input_exp_q);
-      // overflow: when converting to unsigned the range is larger by one
-      if (input_exp_q >= signed'(fpnew_pkg::int_width(int_fmt_q2) - 1 + op_mod_q2)) begin
+      // overflow: when converting to unsigned the range is larger by one;
+      // signed INT_MIN (-2^(W-1)) has input_exp == W-1 and is checked after rounding
+      if ((input_exp_q >= INT_EXP_WIDTH'(signed'(fpnew_pkg::int_width(int_fmt_q2) - 1 + int'(op_mod_q2)))) &&
+          !(!op_mod_q2 && mid_pipe_input_sign_q[NUM_MID_REGS] &&
+            (input_exp_q == INT_EXP_WIDTH'(signed'(fpnew_pkg::int_width(int_fmt_q2) - 1))))) begin
         denorm_shamt    = '0; // prevent shifting
         of_before_round = 1'b1;
       // underflow
@@ -895,15 +898,15 @@ module fpnew_cast_multi #(
     end
   end
 
-  // Sign-extend integer result
-  for (genvar ifmt = 0; ifmt < int'(NUM_INT_FORMATS); ifmt++) begin : gen_int_res_sign_ext
+  // Zero-extend integer magnitude before rounding; sign-extend after rounding & two's complement
+  for (genvar ifmt = 0; ifmt < int'(NUM_INT_FORMATS); ifmt++) begin : gen_int_res_zero_ext
     // Set up some constants
     localparam int unsigned INT_WIDTH = fpnew_pkg::int_width(fpnew_pkg::int_format_e'(ifmt));
 
     if (AllIntFmtConfig[ifmt]) begin : active_format
       always_comb begin : assemble_result
-        // sign-extend reusult
-        ifmt_pre_round_abs[ifmt]                = '{default: final_int_q[INT_WIDTH-1]};
+        // zero-extend absolute value result before rounding
+        ifmt_pre_round_abs[ifmt]                = '0;
         ifmt_pre_round_abs[ifmt][INT_WIDTH-1:0] = final_int_q[INT_WIDTH-1:0];
       end
     end else begin : inactive_format
@@ -1140,10 +1143,28 @@ module fpnew_cast_multi #(
   end
 
   // Negative integer result needs to be brought into two's complement
-  assign rounded_int_res      = rounded_sign ? unsigned'(-rounded_abs) : rounded_abs;
-  assign rounded_int_res_zero = (rounded_int_res == '0);
+  logic [WIDTH-1:0] rounded_uint_res;
+  logic [NUM_INT_FORMATS-1:0][WIDTH-1:0] ifmt_rounded_signed_res;
+  assign rounded_uint_res = rounded_sign ? unsigned'(-rounded_abs) : rounded_abs;
 
-  // Detect integer overflows after rounding (only positives)
+  // Sign-extend integer result after rounding
+  for (genvar ifmt = 0; ifmt < int'(NUM_INT_FORMATS); ifmt++) begin : gen_int_res_sign_ext
+    localparam int unsigned INT_WIDTH = fpnew_pkg::int_width(fpnew_pkg::int_format_e'(ifmt));
+
+    if (AllIntFmtConfig[ifmt]) begin : active_format
+      always_comb begin : assemble_result
+        ifmt_rounded_signed_res[ifmt]                = '{default: rounded_uint_res[INT_WIDTH-1]};
+        ifmt_rounded_signed_res[ifmt][INT_WIDTH-1:0] = rounded_uint_res[INT_WIDTH-1:0];
+      end
+    end else begin : inactive_format
+      assign ifmt_rounded_signed_res[ifmt] = '{default: fpnew_pkg::DONT_CARE};
+    end
+  end
+
+  assign rounded_int_res      = ifmt_rounded_signed_res[int_fmt_q4];
+  assign rounded_int_res_zero = (rounded_int_res == '0) && (pre_round_abs_q == '0);
+
+  // Detect integer overflows after rounding (positive max and negative INT_MIN boundary)
   for (genvar ifmt = 0; ifmt < int'(NUM_INT_FORMATS); ifmt++) begin : gen_int_overflow
     // Set up some constants
     localparam int unsigned INT_WIDTH = fpnew_pkg::int_width(fpnew_pkg::int_format_e'(ifmt));
@@ -1152,9 +1173,12 @@ module fpnew_cast_multi #(
       always_comb begin : detect_overflow
         ifmt_of_after_round[ifmt] = 1'b0;
         // Int result can overflow if we're at the max exponent
-        if (!rounded_sign && input_exp_q2 == signed'(INT_WIDTH - 2 + op_mod_q3)) begin
+        if (!rounded_sign && (input_exp_q2 == INT_EXP_WIDTH'(signed'(INT_WIDTH - 2 + int'(op_mod_q3))))) begin
           // Check whether the rounded MSB differs from unrounded MSB
-          ifmt_of_after_round[ifmt] = ~rounded_int_res[INT_WIDTH-2+op_mod_q3];
+          ifmt_of_after_round[ifmt] = ~rounded_int_res[INT_WIDTH - 2 + int'(op_mod_q3)];
+        end else if (!op_mod_q3 && rounded_sign && (input_exp_q2 == INT_EXP_WIDTH'(signed'(INT_WIDTH - 1)))) begin
+          // Signed negative at exp == INT_WIDTH-1 is in-range iff two's complement == INT_MIN (MSB == 1)
+          ifmt_of_after_round[ifmt] = ~rounded_uint_res[INT_WIDTH - 1];
         end
       end
     end else begin : inactive_format
