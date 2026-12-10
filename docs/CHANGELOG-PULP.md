@@ -25,6 +25,7 @@ Versions of the IP in the same major relase are "pin-compatible" with each other
 
 ### Fixed
 - Fix upper-half operand selection of vectorial F2F up-casts in `fpnew_opgroup_multifmt_slice` (`MAX_FP_WIDTH/2` -> `Width/2`)
+- Fix the `fpnew_mxdotp_multi` "accumulator dominates" result: round it in RTZ/RDN/RUP/ROD, give a zero accumulator the sign of a nonzero SoP, and raise UF when the result is tiny and inexact
 
 ## [pulp-v0.3.0] - 2026-07-20
 

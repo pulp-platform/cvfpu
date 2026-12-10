@@ -1179,16 +1179,53 @@ module fpnew_mxdotp_multi
   assign regular_status.UF = uf_after_round & regular_status.NX; // only inexact results raise UF
   assign regular_status.NX = (| round_sticky_bits) | of_before_round | of_after_round;
 
-  // Accumulator dominates: NX if SoP was non-zero
+  // Accumulator dominates: the exact result is d + eps, where eps (the SoP) is zero or below a
+  // quarter ulp of d (at most 0.192 ulp). RNE and RMM return d. RTZ, RDN and RUP return the
+  // neighbour of d when eps points in their rounding direction: one ulp toward zero, or away
+  // from zero (overflowing to infinity past the largest finite value). ROD steps an even d to
+  // its odd neighbour in the direction of eps. The accumulator does
+  // not enter the fused sum on this path, so final_sign_q is the sign of eps. A zero d with a
+  // nonzero eps takes the sign of eps. UF uses tininess after rounding: an inexact result is
+  // tiny exactly when d or the returned value is subnormal (or zero).
+  localparam int unsigned ACC_MAG_WIDTH = SUPER_DST_EXP_BITS + SUPER_DST_MAN_BITS;
+  localparam int unsigned ACC_BF16_LSB  = SUPER_DST_MAN_BITS
+                                          - fpnew_pkg::man_bits(fpnew_pkg::FP16ALT);
+
+  logic                     acc_inexact, acc_is_bf16, acc_mag_zero, acc_lsb, acc_sign, acc_dir;
+  logic                     acc_toward, acc_dec, acc_inc, acc_d_sub, acc_r_sub, acc_r_inf;
+  logic [ACC_MAG_WIDTH-1:0] acc_mag, acc_ulp, acc_step;
+  fp_dst_t                  acc_r;
+
+  assign acc_is_bf16  = (dst_fmt_q3 == fpnew_pkg::FP16ALT);
+  assign acc_mag      = {operand_d_q3.exponent, operand_d_q3.mantissa};
+  assign acc_ulp      = acc_is_bf16 ? ACC_MAG_WIDTH'(1) << ACC_BF16_LSB : ACC_MAG_WIDTH'(1);
+  assign acc_lsb      = acc_is_bf16 ? acc_mag[ACC_BF16_LSB] : acc_mag[0];
+  assign acc_inexact  = ~sum_product_is_zero_q2;
+  assign acc_mag_zero = (acc_mag == '0);
+  assign acc_sign     = (acc_mag_zero & acc_inexact) ? final_sign_q : operand_d_q3.sign;
+  assign acc_dir      = (rnd_mode_q == fpnew_pkg::RTZ)
+                      | ((rnd_mode_q == fpnew_pkg::RDN) &  final_sign_q)
+                      | ((rnd_mode_q == fpnew_pkg::RUP) & ~final_sign_q)
+                      | ((rnd_mode_q == fpnew_pkg::ROD) & ~acc_lsb);
+  assign acc_toward   = (final_sign_q != acc_sign);
+  assign acc_dec      = acc_inexact & acc_dir &  acc_toward;
+  assign acc_inc      = acc_inexact & acc_dir & ~acc_toward & (rnd_mode_q != fpnew_pkg::RTZ);
+
+  // One adder: +ulp or -ulp on the magnitude (a zero magnitude is never decremented)
+  assign acc_step = acc_mag + (acc_dec ? -acc_ulp : acc_inc ? acc_ulp : '0);
+  assign acc_r    = {acc_sign, acc_step};
+
+  assign acc_d_sub = (operand_d_q3.exponent == '0);
+  assign acc_r_sub = (acc_r.exponent == '0);
+  assign acc_r_inf = (acc_r.exponent == '1);
+
   assign accumulator_status.NV = 1'b0;
   assign accumulator_status.DZ = 1'b0;
-  assign accumulator_status.OF = 1'b0;
-  assign accumulator_status.UF = 1'b0;
-  assign accumulator_status.NX = ~sum_product_is_zero_q2;
+  assign accumulator_status.OF = acc_inc & acc_r_inf;
+  assign accumulator_status.UF = acc_inexact & (acc_d_sub | acc_r_sub);
+  assign accumulator_status.NX = acc_inexact;
 
-  assign accumulator_result = (dst_fmt_q3 == fpnew_pkg::FP16ALT) ?
-                              {16'hFFFF, operand_d_q3[31:16]} :
-                              operand_d_q3;
+  assign accumulator_result = acc_is_bf16 ? {16'hFFFF, acc_r[31:16]} : acc_r;
 
   // Final results for output pipeline
   logic [DST_WIDTH-1:0] result_d;
