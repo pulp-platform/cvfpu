@@ -694,15 +694,14 @@ module fpnew_cast_multi #(
       end
     // Handle FP over-/underflows
     end else begin
-      // Infinities into an FP format with infinity are exact (openhwfoundation/cvfpu#140). F2M
-      // (saturating), the scale operations, RSR and DYN keep the overflow path below.
+      // Infinities (exact conversion)
       if (~src_is_int_q2 && info_q.is_inf && !dst_fmt_noinf && !dst_is_mx_q2 &&
           !dst_is_mxscale_q2 && !dst_is_mxiscale_q2 &&
           (mid_pipe_rnd_mode_q[NUM_MID_REGS] != fpnew_pkg::RSR) &&
           (mid_pipe_rnd_mode_q[NUM_MID_REGS] != fpnew_pkg::DYN)) begin
         final_exp       = '1; // all-ones exponent (only the format's exponent bits are used)
         preshift_mant   = '0;
-      // Overflow or infinities (for proper rounding)
+      // Overflow (for proper rounding)
       end else if (((!dst_fmt_noinf) && (destination_exp_q >= signed'(2**fpnew_pkg::exp_bits(dst_fmt_q2))-1)) ||
           (dst_fmt_noinf && (destination_exp_q > signed'(2**fpnew_pkg::exp_bits(dst_fmt_q2))-1)) ||
           (~src_is_int_q2 && info_q.is_inf)) begin
@@ -1130,7 +1129,7 @@ module fpnew_cast_multi #(
 
         // Assemble regular result, nan box short ones. Int zeroes need to be detected.
         // Formats without infinity saturate to the largest finite value on overflow. F2M saturates
-        // for every element format (docs/README.md), including FP8 (E5M2), which has an infinity.
+        // for every element format.
         fmt_result[fmt]               = '1;
         if ((dst_is_mx_q4 || !fpnew_pkg::fp_fmt_has_inf(fpnew_pkg::fp_format_e'(fmt), dst_is_mx_q4)) &&
             (of_before_round_q || fmt_of_after_round[fmt])) begin
