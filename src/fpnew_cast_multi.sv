@@ -685,9 +685,9 @@ module fpnew_cast_multi #(
       denorm_shamt = unsigned'(MAX_INT_WIDTH - 1 - input_exp_q);
       // overflow: when converting to unsigned the range is larger by one;
       // signed INT_MIN (-2^(W-1)) has input_exp == W-1 and is checked after rounding
-      if ((input_exp_q >= INT_EXP_WIDTH'(signed'(fpnew_pkg::int_width(int_fmt_q2) - 1 + int'(op_mod_q2)))) &&
+      if ((input_exp_q >= INT_EXP_WIDTH'(signed'(fpnew_pkg::int_width(int_fmt_q2) - 1 + op_mod_q2))) &&
           !(!op_mod_q2 && mid_pipe_input_sign_q[NUM_MID_REGS] &&
-            (input_exp_q == INT_EXP_WIDTH'(signed'(fpnew_pkg::int_width(int_fmt_q2) - 1))))) begin
+            (input_exp_q == signed'(fpnew_pkg::int_width(int_fmt_q2) - 1)))) begin
         denorm_shamt    = '0; // prevent shifting
         of_before_round = 1'b1;
       // underflow
@@ -1173,10 +1173,10 @@ module fpnew_cast_multi #(
       always_comb begin : detect_overflow
         ifmt_of_after_round[ifmt] = 1'b0;
         // Int result can overflow if we're at the max exponent
-        if (!rounded_sign && (input_exp_q2 == INT_EXP_WIDTH'(signed'(INT_WIDTH - 2 + int'(op_mod_q3))))) begin
+        if (!rounded_sign && input_exp_q2 == signed'(INT_WIDTH - 2 + op_mod_q3)) begin
           // Check whether the rounded MSB differs from unrounded MSB
-          ifmt_of_after_round[ifmt] = ~rounded_int_res[INT_WIDTH - 2 + int'(op_mod_q3)];
-        end else if (!op_mod_q3 && rounded_sign && (input_exp_q2 == INT_EXP_WIDTH'(signed'(INT_WIDTH - 1)))) begin
+          ifmt_of_after_round[ifmt] = ~rounded_int_res[INT_WIDTH-2+op_mod_q3];
+        end else if (!op_mod_q3 && rounded_sign && (input_exp_q2 == signed'(INT_WIDTH - 1))) begin
           // Signed negative at exp == INT_WIDTH-1 is in-range iff two's complement == INT_MIN (MSB == 1)
           ifmt_of_after_round[ifmt] = ~rounded_uint_res[INT_WIDTH - 1];
         end

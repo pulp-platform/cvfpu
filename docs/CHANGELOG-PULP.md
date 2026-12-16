@@ -25,6 +25,7 @@ Versions of the IP in the same major relase are "pin-compatible" with each other
 
 ### Fixed
 - Fix upper-half operand selection of vectorial F2F up-casts in `fpnew_opgroup_multifmt_slice` (`MAX_FP_WIDTH/2` -> `Width/2`)
+- Fix float-to-integer conversions in fpnew_cast_multi by correcting overflow detection for INT_MIN, applying sign-extension after rounding, and detecting invalid negative-to-unsigned conversions that wrap around to zero.
 
 ## [pulp-v0.3.0] - 2026-07-20
 
