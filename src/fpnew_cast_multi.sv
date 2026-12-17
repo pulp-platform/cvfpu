@@ -1256,8 +1256,13 @@ module fpnew_cast_multi #(
                                                                      info_q2.is_nan |
                                                                      ~info_q2.is_boxed));
 
-  // Signalling input NaNs raise invalid flag, otherwise no flags set
-  assign fp_special_status = '{NV: info_q2.is_signalling, default: 1'b0};
+  // Signalling NaNs and NaNs without an MX destination encoding raise invalid.
+  assign fp_special_status = '{
+    NV: info_q2.is_signalling ||
+        (dst_is_mx_q4 && (info_q2.is_nan || scale_is_nan_q4 || !info_q2.is_boxed) &&
+         !fpnew_pkg::fp_fmt_has_nan(dst_fmt_q4)),
+    default: 1'b0
+  };
 
   // Assemble result according to destination format
   assign fp_special_result = fmt_special_result[dst_fmt_q4];  // destination format
