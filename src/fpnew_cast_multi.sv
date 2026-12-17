@@ -777,6 +777,7 @@ module fpnew_cast_multi #(
   logic                   [0:NUM_MO_EARLY_REGS][SUPER_MAN_BITS-1:0] mo_early_pipe_final_mant_q;
   logic                   [0:NUM_MO_EARLY_REGS][MAX_INT_WIDTH-1:0]  mo_early_pipe_final_int_q;
   logic                   [0:NUM_MO_EARLY_REGS][1:0]                mo_early_pipe_fp_round_sticky_bits_q;
+  logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_tiny_boundary_bit_q;
   logic                   [0:NUM_MO_EARLY_REGS][1:0]                mo_early_pipe_int_round_sticky_bits_q;
   logic                   [0:NUM_MO_EARLY_REGS][1:0]                mo_early_pipe_round_sticky_bits_q;
   logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_of_before_round_q;
@@ -805,6 +806,7 @@ module fpnew_cast_multi #(
   assign mo_early_pipe_final_mant_q[0]            = final_mant;
   assign mo_early_pipe_final_int_q[0]             = final_int;
   assign mo_early_pipe_fp_round_sticky_bits_q[0]  = fp_round_sticky_bits;
+  assign mo_early_pipe_tiny_boundary_bit_q[0]     = destination_mant[NUM_FP_STICKY-1];
   assign mo_early_pipe_int_round_sticky_bits_q[0] = int_round_sticky_bits;
   assign mo_early_pipe_round_sticky_bits_q[0]     = round_sticky_bits;
   assign mo_early_pipe_of_before_round_q[0]       = of_before_round;
@@ -853,6 +855,7 @@ module fpnew_cast_multi #(
     `FFL(mo_early_pipe_final_int_q[i+1],             mo_early_pipe_final_int_q[i],             reg_ena, '0)
     `FFL(mo_early_pipe_of_before_round_q[i+1],       mo_early_pipe_of_before_round_q[i],       reg_ena, '0)
     `FFL(mo_early_pipe_fp_round_sticky_bits_q[i+1],  mo_early_pipe_fp_round_sticky_bits_q[i],  reg_ena, '0)
+    `FFL(mo_early_pipe_tiny_boundary_bit_q[i+1],     mo_early_pipe_tiny_boundary_bit_q[i],     reg_ena, '0)
     `FFL(mo_early_pipe_int_round_sticky_bits_q[i+1], mo_early_pipe_int_round_sticky_bits_q[i], reg_ena, '0)
     `FFL(mo_early_pipe_round_sticky_bits_q[i+1],     mo_early_pipe_round_sticky_bits_q[i],     reg_ena, '0)
     `FFL(mo_early_pipe_input_sign_q[i+1],            mo_early_pipe_input_sign_q[i],            reg_ena, '0)
@@ -953,6 +956,7 @@ module fpnew_cast_multi #(
   logic                               op_mod_q3;
   fpnew_pkg::fp_info_t                info_q2;
   logic [1:0]                         fp_round_sticky_bits_q, int_round_sticky_bits_q;
+  logic                               tiny_boundary_bit_q;
   logic signed [INT_EXP_WIDTH-1:0]    input_exp_q2;
   logic                               of_before_round_q;
   logic                               dst_is_mx_q4, dst_is_mxi_q4, dst_is_mxscale_q4, dst_is_mxiscale_q4;
@@ -973,6 +977,7 @@ module fpnew_cast_multi #(
   logic                   [0:NUM_MO_LATE_REGS][1:0]               mo_late_pipe_round_sticky_bits_q;
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_mant_zero_q;
   logic                   [0:NUM_MO_LATE_REGS][1:0]               mo_late_pipe_fp_round_sticky_bits_q;
+  logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_tiny_boundary_bit_q;
   logic                   [0:NUM_MO_LATE_REGS][1:0]               mo_late_pipe_int_round_sticky_bits_q;
   logic signed            [0:NUM_MO_LATE_REGS][INT_EXP_WIDTH-1:0] mo_late_pipe_input_exp_q;
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_of_before_round_q;
@@ -995,6 +1000,7 @@ module fpnew_cast_multi #(
   assign mo_late_pipe_pre_round_abs_q[0]            = pre_round_abs;
   assign mo_late_pipe_round_sticky_bits_q[0]        = mo_early_pipe_round_sticky_bits_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_fp_round_sticky_bits_q[0]     = mo_early_pipe_fp_round_sticky_bits_q[NUM_MO_EARLY_REGS];
+  assign mo_late_pipe_tiny_boundary_bit_q[0]        = mo_early_pipe_tiny_boundary_bit_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_int_round_sticky_bits_q[0]    = mo_early_pipe_int_round_sticky_bits_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_input_exp_q[0]                = mo_early_pipe_input_exp_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_of_before_round_q[0]          = mo_early_pipe_of_before_round_q[NUM_MO_EARLY_REGS];
@@ -1048,6 +1054,7 @@ module fpnew_cast_multi #(
     `FFL(mo_late_pipe_of_before_round_q[i+1],       mo_late_pipe_of_before_round_q[i],       reg_ena, '0)
     `FFL(mo_late_pipe_input_sign_q[i+1],            mo_late_pipe_input_sign_q[i],            reg_ena, '0)
     `FFL(mo_late_pipe_fp_round_sticky_bits_q[i+1],  mo_late_pipe_fp_round_sticky_bits_q[i],  reg_ena, '0)
+    `FFL(mo_late_pipe_tiny_boundary_bit_q[i+1],     mo_late_pipe_tiny_boundary_bit_q[i],     reg_ena, '0)
     `FFL(mo_late_pipe_int_round_sticky_bits_q[i+1], mo_late_pipe_int_round_sticky_bits_q[i], reg_ena, '0)
     `FFL(mo_late_pipe_info_q[i+1],                  mo_late_pipe_info_q[i],                  reg_ena, '0)
     `FFL(mo_late_pipe_mant_zero_q[i+1],             mo_late_pipe_mant_zero_q[i],             reg_ena, '0)
@@ -1072,6 +1079,7 @@ module fpnew_cast_multi #(
   assign op_mod_q3               = mo_late_pipe_op_mod_q[NUM_MO_LATE_REGS];
   assign info_q2                 = mo_late_pipe_info_q[NUM_MO_LATE_REGS];
   assign fp_round_sticky_bits_q  = mo_late_pipe_fp_round_sticky_bits_q[NUM_MO_LATE_REGS];
+  assign tiny_boundary_bit_q     = mo_late_pipe_tiny_boundary_bit_q[NUM_MO_LATE_REGS];
   assign int_round_sticky_bits_q = mo_late_pipe_int_round_sticky_bits_q[NUM_MO_LATE_REGS];
   assign input_exp_q2            = mo_late_pipe_input_exp_q[NUM_MO_LATE_REGS];
   assign of_before_round_q       = mo_late_pipe_of_before_round_q[NUM_MO_LATE_REGS];
@@ -1143,7 +1151,15 @@ module fpnew_cast_multi #(
         mx_max_finite_abs_wide = '0;
         mx_max_finite_abs_wide[EXP_BITS+MAN_BITS-1:0] = MX_MAX_FINITE_ABS;
         // detect of / uf
-        fmt_uf_after_round[fmt] = rounded_abs[EXP_BITS+MAN_BITS-1:MAN_BITS] == '0; // denormal
+        fmt_uf_after_round[fmt] = (rounded_abs[EXP_BITS+MAN_BITS-1:MAN_BITS] == '0) ||
+                                  (!dst_is_mx_q4 &&
+                                   fpnew_pkg::fp_fmt_has_inf(fpnew_pkg::fp_format_e'(fmt), 1'b0) &&
+                                   (pre_round_abs_q[EXP_BITS+MAN_BITS-1:MAN_BITS] == '0) &&
+                                   (rounded_abs[EXP_BITS+MAN_BITS-1:MAN_BITS] == 1) &&
+                                   ((round_sticky_bits_q != 2'b11) ||
+                                    (!tiny_boundary_bit_q &&
+                                     ((rnd_mode_q == fpnew_pkg::RNE) ||
+                                      (rnd_mode_q == fpnew_pkg::RMM)))));
         fmt_of_after_round[fmt] = !fpnew_pkg::fp_fmt_has_inf(fpnew_pkg::fp_format_e'(fmt), dst_is_mx_q4) ?
                                   (rounded_abs > mx_max_finite_abs_wide) :
                                   (rounded_abs[EXP_BITS+MAN_BITS-1:MAN_BITS] == '1);
