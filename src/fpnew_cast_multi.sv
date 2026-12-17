@@ -1317,12 +1317,14 @@ module fpnew_cast_multi #(
   logic [WIDTH-1:0]   fp_result, int_result;
   fpnew_pkg::status_t fp_status, int_status;
 
-  assign fp_regular_status.NV = src_is_int_q3 & (of_before_round_q | of_after_round); // overflow is invalid for I2F casts
-  assign fp_regular_status.DZ = 1'b0; // no divisions
-  assign fp_regular_status.OF = ~src_is_int_q3 & (~info_q2.is_inf & (of_before_round_q | of_after_round)); // inf casts no OF
-  assign fp_regular_status.UF = uf_after_round & fp_regular_status.NX;
-  assign fp_regular_status.NX = src_is_int_q3 ? (| fp_round_sticky_bits_q) // overflow is invalid in i2f
-                                              : (| fp_round_sticky_bits_q) | (~info_q2.is_inf & (of_before_round_q | of_after_round));
+  logic fp_overflow, fp_inexact;
+  assign fp_overflow = (of_before_round_q || of_after_round) &&
+                       (src_is_int_q3 || !info_q2.is_inf);
+  assign fp_inexact = fp_overflow || (|fp_round_sticky_bits_q);
+  assign fp_regular_status = '{
+    NV: 1'b0, DZ: 1'b0, OF: fp_overflow, UF: uf_after_round && fp_inexact,
+    NX: fp_inexact
+  };
   assign int_regular_status = '{NX: (| int_round_sticky_bits_q), default: 1'b0};
 
   assign fp_result  = fp_result_is_special  ? fp_special_result  : fmt_result[dst_fmt_q4];
