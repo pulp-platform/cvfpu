@@ -26,6 +26,7 @@ Versions of the IP in the same major relase are "pin-compatible" with each other
 
 ### Fixed
 - Fix upper-half operand selection of vectorial F2F up-casts in `fpnew_opgroup_multifmt_slice` (`MAX_FP_WIDTH/2` -> `Width/2`)
+- Fix float-to-integer conversions in fpnew_cast_multi by correcting overflow detection for INT_MIN, applying sign-extension after rounding, and detecting invalid negative-to-unsigned conversions that wrap around to zero.
 - Keep infinities exact (no NX, no largest-finite result) in FP-to-FP conversions of `fpnew_cast_multi` (`F2F`, `CPKAB`, `CPKCD`, `FNF`, `M2F`)
 - Fix the `fpnew_mxdotp_multi` "accumulator dominates" result: round it in RTZ/RDN/RUP/ROD, give a zero accumulator the sign of a nonzero SoP, and raise UF when the result is tiny and inexact
 
