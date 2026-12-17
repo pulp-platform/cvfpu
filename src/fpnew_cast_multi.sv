@@ -1256,9 +1256,9 @@ module fpnew_cast_multi #(
                                                                      info_q2.is_nan |
                                                                      ~info_q2.is_boxed));
 
-  // Signalling NaNs and NaNs without an MX destination encoding raise invalid.
+  // Only classify signalling NaNs in floating-point operands.
   assign fp_special_status = '{
-    NV: info_q2.is_signalling ||
+    NV: (!src_is_int_q3 && info_q2.is_signalling) ||
         (dst_is_mx_q4 && (info_q2.is_nan || scale_is_nan_q4 || !info_q2.is_boxed) &&
          !fpnew_pkg::fp_fmt_has_nan(dst_fmt_q4)),
     default: 1'b0
