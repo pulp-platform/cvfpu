@@ -1319,7 +1319,8 @@ module fpnew_cast_multi #(
 
   logic fp_overflow, fp_inexact;
   assign fp_overflow = (of_before_round_q || of_after_round) &&
-                       (src_is_int_q3 || !info_q2.is_inf);
+                       (src_is_int_q3 || !info_q2.is_inf || dst_is_mx_q4 ||
+                        !fpnew_pkg::fp_fmt_has_inf(dst_fmt_q4, 1'b0));
   assign fp_inexact = fp_overflow || (|fp_round_sticky_bits_q);
   assign fp_regular_status = '{
     NV: 1'b0, DZ: 1'b0, OF: fp_overflow, UF: uf_after_round && fp_inexact && !fp_overflow,
