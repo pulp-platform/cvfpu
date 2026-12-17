@@ -1322,7 +1322,7 @@ module fpnew_cast_multi #(
                        (src_is_int_q3 || !info_q2.is_inf);
   assign fp_inexact = fp_overflow || (|fp_round_sticky_bits_q);
   assign fp_regular_status = '{
-    NV: 1'b0, DZ: 1'b0, OF: fp_overflow, UF: uf_after_round && fp_inexact,
+    NV: 1'b0, DZ: 1'b0, OF: fp_overflow, UF: uf_after_round && fp_inexact && !fp_overflow,
     NX: fp_inexact
   };
   assign int_regular_status = '{NX: (| int_round_sticky_bits_q), default: 1'b0};
