@@ -1308,8 +1308,11 @@ module fpnew_cast_multi #(
                                  (~info_q2.is_zero & (of_before_round_q | of_after_round |
                                  (input_sign_q & op_mod_q3 & ~rounded_int_res_zero)));
 
-  // All integer special cases are invalid
-  assign int_special_status = '{NV: 1'b1, default: 1'b0};
+  // MX integer casts saturate on overflow and infinity, while NaNs remain invalid.
+  assign int_special_status = dst_is_mxi_q4 && !scale_is_nan_q4 &&
+                              !info_q2.is_nan && info_q2.is_boxed
+                              ? '{OF: 1'b1, NX: 1'b1, default: 1'b0}
+                              : '{NV: 1'b1, default: 1'b0};
 
   // Assemble result according to destination format
   assign int_special_result = ifmt_special_result[int_fmt_q4]; // destination format
