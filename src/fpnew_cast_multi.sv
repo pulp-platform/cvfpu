@@ -649,23 +649,31 @@ module fpnew_cast_multi #(
 
   // MXSCALE/MXISCALE: the E8M0 block scale is the re-biased destination exponent, saturated
   logic [fpnew_pkg::MX_SCALE_WIDTH-1:0] mxscale_byte;
-  if (EnableMXScale) begin : gen_mxscale_byte
+  fpnew_pkg::status_t mxscale_status;
+  if (EnableMXScale) begin : gen_mxscale_result
     always_comb begin
-      if (info_q.is_inf || info_q.is_nan || !info_q.is_boxed)
+      mxscale_byte = '0;
+      mxscale_status = '0;
+      if (info_q.is_inf || info_q.is_nan || !info_q.is_boxed) begin
         mxscale_byte = fpnew_pkg::MX_SCALE_NAN_BITS;
-      else if (mid_pipe_mant_zero_q[NUM_MID_REGS])
-        mxscale_byte = '0;
-      else if (destination_exp_q >= signed'(255))
-        mxscale_byte = 8'hFE;
-      else if (destination_exp_q <= signed'(0))
-        mxscale_byte = '0;
-      else
-        mxscale_byte = destination_exp_q[7:0];
+        mxscale_status.NV = info_q.is_inf || info_q.is_signalling;
+      end else if (!mid_pipe_mant_zero_q[NUM_MID_REGS]) begin
+        if (destination_exp_q > signed'(254)) begin
+          mxscale_byte = 8'hFE;
+          mxscale_status.OF = 1'b1;
+          mxscale_status.NX = 1'b1;
+        end else if (destination_exp_q < signed'(0)) begin
+          mxscale_status.UF = 1'b1;
+          mxscale_status.NX = 1'b1;
+        end else begin
+          mxscale_byte = destination_exp_q[7:0];
+        end
+      end
     end
-  end else begin : gen_no_mxscale_byte
+  end else begin : gen_no_mxscale_result
     assign mxscale_byte = '0;
+    assign mxscale_status = '0;
   end
-
 
   // Perform adjustments to mantissa and exponent
   always_comb begin : cast_value
@@ -755,6 +763,7 @@ module fpnew_cast_multi #(
   logic                      dst_is_mx_q3, dst_is_mxi_q3, dst_is_mxscale_q3, dst_is_mxiscale_q3;
   logic                      scale_is_nan_q3;
   logic [fpnew_pkg::MX_SCALE_WIDTH-1:0] mxscale_byte_q3;
+  fpnew_pkg::status_t mxscale_status_q3;
 
   // Internal pipeline signals, index i holds signal after i register stages
   logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_dst_is_mx_q;
@@ -763,6 +772,7 @@ module fpnew_cast_multi #(
   logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_dst_is_mxiscale_q;
   logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_scale_nan_q;
   logic                   [0:NUM_MO_EARLY_REGS][fpnew_pkg::MX_SCALE_WIDTH-1:0] mo_early_pipe_mxscale_byte_q;
+  fpnew_pkg::status_t [0:NUM_MO_EARLY_REGS] mo_early_pipe_mxscale_status_q;
   logic                   [0:NUM_MO_EARLY_REGS][INT_EXP_WIDTH-1:0]  mo_early_pipe_final_exp_q;
   logic                   [0:NUM_MO_EARLY_REGS][SUPER_MAN_BITS-1:0] mo_early_pipe_final_mant_q;
   logic                   [0:NUM_MO_EARLY_REGS][MAX_INT_WIDTH-1:0]  mo_early_pipe_final_int_q;
@@ -810,6 +820,7 @@ module fpnew_cast_multi #(
   assign mo_early_pipe_dst_is_mxiscale_q[0]       = dst_is_mxiscale_q2;
   assign mo_early_pipe_scale_nan_q[0]             = scale_is_nan_q2;
   assign mo_early_pipe_mxscale_byte_q[0]          = mxscale_byte;
+  assign mo_early_pipe_mxscale_status_q[0]          = mxscale_status;
   assign mo_early_pipe_info_q[0]                  = mid_pipe_info_q[NUM_MID_REGS];
   assign mo_early_pipe_mant_zero_q[0]             = mid_pipe_mant_zero_q[NUM_MID_REGS];
   assign mo_early_pipe_op_mod_q[0]                = mid_pipe_op_mod_q[NUM_MID_REGS];
@@ -856,6 +867,7 @@ module fpnew_cast_multi #(
     `FFL(mo_early_pipe_dst_is_mxiscale_q[i+1],       mo_early_pipe_dst_is_mxiscale_q[i],       reg_ena, '0)
     `FFL(mo_early_pipe_scale_nan_q[i+1],             mo_early_pipe_scale_nan_q[i],             reg_ena, '0)
     `FFL(mo_early_pipe_mxscale_byte_q[i+1],          mo_early_pipe_mxscale_byte_q[i],          reg_ena, '0)
+    `FFL(mo_early_pipe_mxscale_status_q[i+1],          mo_early_pipe_mxscale_status_q[i],          reg_ena, '0)
     `FFL(mo_early_pipe_info_q[i+1],                  mo_early_pipe_info_q[i],                  reg_ena, '0)
     `FFL(mo_early_pipe_mant_zero_q[i+1],             mo_early_pipe_mant_zero_q[i],             reg_ena, '0)
     `FFL(mo_early_pipe_op_mod_q[i+1],                mo_early_pipe_op_mod_q[i],                reg_ena, '0)
@@ -880,6 +892,7 @@ module fpnew_cast_multi #(
   assign dst_is_mxiscale_q3 = mo_early_pipe_dst_is_mxiscale_q[NUM_MO_EARLY_REGS];
   assign scale_is_nan_q3    = mo_early_pipe_scale_nan_q[NUM_MO_EARLY_REGS];
   assign mxscale_byte_q3    = mo_early_pipe_mxscale_byte_q[NUM_MO_EARLY_REGS];
+  assign mxscale_status_q3    = mo_early_pipe_mxscale_status_q[NUM_MO_EARLY_REGS];
 
   // ------------------------------
   // Rounding and classification 1
@@ -945,6 +958,7 @@ module fpnew_cast_multi #(
   logic                               dst_is_mx_q4, dst_is_mxi_q4, dst_is_mxscale_q4, dst_is_mxiscale_q4;
   logic                               scale_is_nan_q4;
   logic [fpnew_pkg::MX_SCALE_WIDTH-1:0] mxscale_byte_q4;
+  fpnew_pkg::status_t mxscale_status_q4;
 
   // Internal pipeline signals, index i holds signal after i register stages
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_dst_is_mx_q;
@@ -953,6 +967,7 @@ module fpnew_cast_multi #(
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_dst_is_mxiscale_q;
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_scale_nan_q;
   logic                   [0:NUM_MO_LATE_REGS][fpnew_pkg::MX_SCALE_WIDTH-1:0] mo_late_pipe_mxscale_byte_q;
+  fpnew_pkg::status_t [0:NUM_MO_LATE_REGS] mo_late_pipe_mxscale_status_q;
   logic                   [0:NUM_MO_LATE_REGS][WIDTH-1:0]         mo_late_pipe_pre_round_abs_q;
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_input_sign_q;
   logic                   [0:NUM_MO_LATE_REGS][1:0]               mo_late_pipe_round_sticky_bits_q;
@@ -992,6 +1007,7 @@ module fpnew_cast_multi #(
   assign mo_late_pipe_dst_is_mxiscale_q[0]          = dst_is_mxiscale_q3;
   assign mo_late_pipe_scale_nan_q[0]                = scale_is_nan_q3;
   assign mo_late_pipe_mxscale_byte_q[0]             = mxscale_byte_q3;
+  assign mo_late_pipe_mxscale_status_q[0]             = mxscale_status_q3;
   assign mo_late_pipe_info_q[0]                     = mo_early_pipe_info_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_op_mod_q[0]                   = mo_early_pipe_op_mod_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_rnd_mode_q[0]                 = mo_early_pipe_rnd_mode_q[NUM_MO_EARLY_REGS];
@@ -1024,6 +1040,7 @@ module fpnew_cast_multi #(
     `FFL(mo_late_pipe_dst_is_mxiscale_q[i+1],       mo_late_pipe_dst_is_mxiscale_q[i],       reg_ena, '0)
     `FFL(mo_late_pipe_scale_nan_q[i+1],             mo_late_pipe_scale_nan_q[i],             reg_ena, '0)
     `FFL(mo_late_pipe_mxscale_byte_q[i+1],          mo_late_pipe_mxscale_byte_q[i],          reg_ena, '0)
+    `FFL(mo_late_pipe_mxscale_status_q[i+1],          mo_late_pipe_mxscale_status_q[i],          reg_ena, '0)
     `FFL(mo_late_pipe_src_is_int_q[i+1],            mo_late_pipe_src_is_int_q[i],            reg_ena, '0)
     `FFL(mo_late_pipe_pre_round_abs_q[i+1],         mo_late_pipe_pre_round_abs_q[i],         reg_ena, '0)
     `FFL(mo_late_pipe_round_sticky_bits_q[i+1],     mo_late_pipe_round_sticky_bits_q[i],     reg_ena, '0)
@@ -1064,6 +1081,7 @@ module fpnew_cast_multi #(
   assign dst_is_mxiscale_q4      = mo_late_pipe_dst_is_mxiscale_q[NUM_MO_LATE_REGS];
   assign scale_is_nan_q4         = mo_late_pipe_scale_nan_q[NUM_MO_LATE_REGS];
   assign mxscale_byte_q4         = mo_late_pipe_mxscale_byte_q[NUM_MO_LATE_REGS];
+  assign mxscale_status_q4         = mo_late_pipe_mxscale_status_q[NUM_MO_LATE_REGS];
 
   // ------------------------------
   // Rounding and classification 2
@@ -1347,15 +1365,17 @@ module fpnew_cast_multi #(
   logic               extension_bit;
 
   // Select output depending on special case detection
-  if (EnableMXScale) begin : gen_mxscale_result
-    logic [WIDTH-1:0] mxscale_result;
-    assign mxscale_result = {{(WIDTH-fpnew_pkg::MX_SCALE_WIDTH){1'b0}}, mxscale_byte_q4};
-    assign result_d = (dst_is_mxscale_q4 || dst_is_mxiscale_q4) ? mxscale_result :
+  if (EnableMXScale) begin : gen_select_mxscale
+    logic [WIDTH-1:0] mxscale_data;
+    assign mxscale_data = {{(WIDTH-fpnew_pkg::MX_SCALE_WIDTH){1'b0}}, mxscale_byte_q4};
+    assign result_d = (dst_is_mxscale_q4 || dst_is_mxiscale_q4) ? mxscale_data :
                       dst_is_int_q3 ? int_result : fp_result;
-  end else begin : gen_no_mxscale_result
+    assign status_d = (dst_is_mxscale_q4 || dst_is_mxiscale_q4) ? mxscale_status_q4 :
+                      dst_is_int_q3 ? int_status : fp_status;
+  end else begin : gen_no_select_mxscale
     assign result_d = dst_is_int_q3 ? int_result : fp_result;
+    assign status_d = dst_is_int_q3 ? int_status : fp_status;
   end
-  assign status_d = dst_is_int_q3 ? int_status : fp_status;
 
   // MSB of int result decides extension, otherwise NaN box
   assign extension_bit = dst_is_int_q3 ? int_result[WIDTH-1] : 1'b1;

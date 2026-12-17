@@ -29,6 +29,7 @@ Versions of the IP in the same major relase are "pin-compatible" with each other
 - Fix float-to-integer conversions in fpnew_cast_multi by correcting overflow detection for INT_MIN, applying sign-extension after rounding, and detecting invalid negative-to-unsigned conversions that wrap around to zero.
 - Keep infinities exact (no NX, no largest-finite result) in FP-to-FP conversions of `fpnew_cast_multi` (`F2F`, `CPKAB`, `CPKCD`, `FNF`, `M2F`)
 - Restrict vectorial cast results and exception flags to participating lanes while retaining the two-operand CPK path.
+- Report floating-point and MX saturation flags from the actual conversion, and compute E8M0 scale flags from the scale exponent and source classification.
 - Fix the `fpnew_mxdotp_multi` "accumulator dominates" result: round it in RTZ/RDN/RUP/ROD, give a zero accumulator the sign of a nonzero SoP, and raise UF when the result is tiny and inexact
 
 ## [pulp-v0.3.0] - 2026-07-20
