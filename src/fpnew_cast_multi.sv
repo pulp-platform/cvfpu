@@ -772,7 +772,7 @@ module fpnew_cast_multi #(
   logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_dst_is_mxiscale_q;
   logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_scale_nan_q;
   logic                   [0:NUM_MO_EARLY_REGS][fpnew_pkg::MX_SCALE_WIDTH-1:0] mo_early_pipe_mxscale_byte_q;
-  fpnew_pkg::status_t [0:NUM_MO_EARLY_REGS] mo_early_pipe_mxscale_status_q;
+  fpnew_pkg::status_t     [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_mxscale_status_q;
   logic                   [0:NUM_MO_EARLY_REGS][INT_EXP_WIDTH-1:0]  mo_early_pipe_final_exp_q;
   logic                   [0:NUM_MO_EARLY_REGS][SUPER_MAN_BITS-1:0] mo_early_pipe_final_mant_q;
   logic                   [0:NUM_MO_EARLY_REGS][MAX_INT_WIDTH-1:0]  mo_early_pipe_final_int_q;
@@ -971,7 +971,7 @@ module fpnew_cast_multi #(
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_dst_is_mxiscale_q;
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_scale_nan_q;
   logic                   [0:NUM_MO_LATE_REGS][fpnew_pkg::MX_SCALE_WIDTH-1:0] mo_late_pipe_mxscale_byte_q;
-  fpnew_pkg::status_t [0:NUM_MO_LATE_REGS] mo_late_pipe_mxscale_status_q;
+  fpnew_pkg::status_t     [0:NUM_MO_LATE_REGS]                    mo_late_pipe_mxscale_status_q;
   logic                   [0:NUM_MO_LATE_REGS][WIDTH-1:0]         mo_late_pipe_pre_round_abs_q;
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_input_sign_q;
   logic                   [0:NUM_MO_LATE_REGS][1:0]               mo_late_pipe_round_sticky_bits_q;
