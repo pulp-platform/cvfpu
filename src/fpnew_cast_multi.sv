@@ -822,7 +822,7 @@ module fpnew_cast_multi #(
   assign mo_early_pipe_dst_is_mxiscale_q[0]       = dst_is_mxiscale_q2;
   assign mo_early_pipe_scale_nan_q[0]             = scale_is_nan_q2;
   assign mo_early_pipe_mxscale_byte_q[0]          = mxscale_byte;
-  assign mo_early_pipe_mxscale_status_q[0]          = mxscale_status;
+  assign mo_early_pipe_mxscale_status_q[0]        = mxscale_status;
   assign mo_early_pipe_info_q[0]                  = mid_pipe_info_q[NUM_MID_REGS];
   assign mo_early_pipe_mant_zero_q[0]             = mid_pipe_mant_zero_q[NUM_MID_REGS];
   assign mo_early_pipe_op_mod_q[0]                = mid_pipe_op_mod_q[NUM_MID_REGS];
@@ -870,7 +870,7 @@ module fpnew_cast_multi #(
     `FFL(mo_early_pipe_dst_is_mxiscale_q[i+1],       mo_early_pipe_dst_is_mxiscale_q[i],       reg_ena, '0)
     `FFL(mo_early_pipe_scale_nan_q[i+1],             mo_early_pipe_scale_nan_q[i],             reg_ena, '0)
     `FFL(mo_early_pipe_mxscale_byte_q[i+1],          mo_early_pipe_mxscale_byte_q[i],          reg_ena, '0)
-    `FFL(mo_early_pipe_mxscale_status_q[i+1],          mo_early_pipe_mxscale_status_q[i],          reg_ena, '0)
+    `FFL(mo_early_pipe_mxscale_status_q[i+1],        mo_early_pipe_mxscale_status_q[i],        reg_ena, '0)
     `FFL(mo_early_pipe_info_q[i+1],                  mo_early_pipe_info_q[i],                  reg_ena, '0)
     `FFL(mo_early_pipe_mant_zero_q[i+1],             mo_early_pipe_mant_zero_q[i],             reg_ena, '0)
     `FFL(mo_early_pipe_op_mod_q[i+1],                mo_early_pipe_op_mod_q[i],                reg_ena, '0)
@@ -883,19 +883,19 @@ module fpnew_cast_multi #(
     `FFL(mo_early_pipe_aux_q[i+1],                   mo_early_pipe_aux_q[i],                   reg_ena, AuxType'('0))
   end
   // Output stage: assign selected pipe outputs to signals for later use
-  assign final_exp_q   = mo_early_pipe_final_exp_q[NUM_MO_EARLY_REGS];
-  assign final_mant_q  = mo_early_pipe_final_mant_q[NUM_MO_EARLY_REGS];
-  assign final_int_q   = mo_early_pipe_final_int_q[NUM_MO_EARLY_REGS];
-  assign dst_is_int_q2 = mo_early_pipe_dst_is_int_q[NUM_MO_EARLY_REGS];
-  assign int_fmt_q3    = mo_early_pipe_int_fmt_q[NUM_MO_EARLY_REGS];
-  assign dst_fmt_q3    = mo_early_pipe_dst_fmt_q[NUM_MO_EARLY_REGS];
+  assign final_exp_q        = mo_early_pipe_final_exp_q[NUM_MO_EARLY_REGS];
+  assign final_mant_q       = mo_early_pipe_final_mant_q[NUM_MO_EARLY_REGS];
+  assign final_int_q        = mo_early_pipe_final_int_q[NUM_MO_EARLY_REGS];
+  assign dst_is_int_q2      = mo_early_pipe_dst_is_int_q[NUM_MO_EARLY_REGS];
+  assign int_fmt_q3         = mo_early_pipe_int_fmt_q[NUM_MO_EARLY_REGS];
+  assign dst_fmt_q3         = mo_early_pipe_dst_fmt_q[NUM_MO_EARLY_REGS];
   assign dst_is_mx_q3       = mo_early_pipe_dst_is_mx_q[NUM_MO_EARLY_REGS];
   assign dst_is_mxi_q3      = mo_early_pipe_dst_is_mxi_q[NUM_MO_EARLY_REGS];
   assign dst_is_mxscale_q3  = mo_early_pipe_dst_is_mxscale_q[NUM_MO_EARLY_REGS];
   assign dst_is_mxiscale_q3 = mo_early_pipe_dst_is_mxiscale_q[NUM_MO_EARLY_REGS];
   assign scale_is_nan_q3    = mo_early_pipe_scale_nan_q[NUM_MO_EARLY_REGS];
   assign mxscale_byte_q3    = mo_early_pipe_mxscale_byte_q[NUM_MO_EARLY_REGS];
-  assign mxscale_status_q3    = mo_early_pipe_mxscale_status_q[NUM_MO_EARLY_REGS];
+  assign mxscale_status_q3  = mo_early_pipe_mxscale_status_q[NUM_MO_EARLY_REGS];
 
   // ------------------------------
   // Rounding and classification 1
@@ -1013,7 +1013,7 @@ module fpnew_cast_multi #(
   assign mo_late_pipe_dst_is_mxiscale_q[0]          = dst_is_mxiscale_q3;
   assign mo_late_pipe_scale_nan_q[0]                = scale_is_nan_q3;
   assign mo_late_pipe_mxscale_byte_q[0]             = mxscale_byte_q3;
-  assign mo_late_pipe_mxscale_status_q[0]             = mxscale_status_q3;
+  assign mo_late_pipe_mxscale_status_q[0]           = mxscale_status_q3;
   assign mo_late_pipe_info_q[0]                     = mo_early_pipe_info_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_op_mod_q[0]                   = mo_early_pipe_op_mod_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_rnd_mode_q[0]                 = mo_early_pipe_rnd_mode_q[NUM_MO_EARLY_REGS];
@@ -1046,7 +1046,7 @@ module fpnew_cast_multi #(
     `FFL(mo_late_pipe_dst_is_mxiscale_q[i+1],       mo_late_pipe_dst_is_mxiscale_q[i],       reg_ena, '0)
     `FFL(mo_late_pipe_scale_nan_q[i+1],             mo_late_pipe_scale_nan_q[i],             reg_ena, '0)
     `FFL(mo_late_pipe_mxscale_byte_q[i+1],          mo_late_pipe_mxscale_byte_q[i],          reg_ena, '0)
-    `FFL(mo_late_pipe_mxscale_status_q[i+1],          mo_late_pipe_mxscale_status_q[i],          reg_ena, '0)
+    `FFL(mo_late_pipe_mxscale_status_q[i+1],        mo_late_pipe_mxscale_status_q[i],        reg_ena, '0)
     `FFL(mo_late_pipe_src_is_int_q[i+1],            mo_late_pipe_src_is_int_q[i],            reg_ena, '0)
     `FFL(mo_late_pipe_pre_round_abs_q[i+1],         mo_late_pipe_pre_round_abs_q[i],         reg_ena, '0)
     `FFL(mo_late_pipe_round_sticky_bits_q[i+1],     mo_late_pipe_round_sticky_bits_q[i],     reg_ena, '0)
@@ -1089,7 +1089,7 @@ module fpnew_cast_multi #(
   assign dst_is_mxiscale_q4      = mo_late_pipe_dst_is_mxiscale_q[NUM_MO_LATE_REGS];
   assign scale_is_nan_q4         = mo_late_pipe_scale_nan_q[NUM_MO_LATE_REGS];
   assign mxscale_byte_q4         = mo_late_pipe_mxscale_byte_q[NUM_MO_LATE_REGS];
-  assign mxscale_status_q4         = mo_late_pipe_mxscale_status_q[NUM_MO_LATE_REGS];
+  assign mxscale_status_q4       = mo_late_pipe_mxscale_status_q[NUM_MO_LATE_REGS];
 
   // ------------------------------
   // Rounding and classification 2
