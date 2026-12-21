@@ -954,6 +954,7 @@ module fpnew_cast_multi #(
   logic                               src_is_int_q3;
   logic                               mant_is_zero_q;
   logic                               op_mod_q3;
+  logic                               non_sat_mode;
   fpnew_pkg::fp_info_t                info_q2;
   logic [1:0]                         fp_round_sticky_bits_q, int_round_sticky_bits_q;
   logic                               tiny_boundary_bit_q;
@@ -1091,6 +1092,9 @@ module fpnew_cast_multi #(
   assign mxscale_byte_q4         = mo_late_pipe_mxscale_byte_q[NUM_MO_LATE_REGS];
   assign mxscale_status_q4       = mo_late_pipe_mxscale_status_q[NUM_MO_LATE_REGS];
 
+  // F2M non-saturating mode: op_mod_i selects it (F2M does not use op_mod otherwise)
+  assign non_sat_mode            = dst_is_mx_q4 && op_mod_q3;
+
   // ------------------------------
   // Rounding and classification 2
   // ------------------------------
@@ -1165,12 +1169,17 @@ module fpnew_cast_multi #(
                                   (rounded_abs[EXP_BITS+MAN_BITS-1:MAN_BITS] == '1);
 
         // Assemble regular result, nan box short ones. Int zeroes need to be detected.
-        // Formats without infinity saturate to the largest finite value on overflow. F2M saturates
-        // for every element format.
+        // F2M optionally preserves overflow as Inf for E5M2 and canonical NaN for E4M3.
         fmt_result[fmt]               = '1;
         if ((dst_is_mx_q4 || !fpnew_pkg::fp_fmt_has_inf(fpnew_pkg::fp_format_e'(fmt), dst_is_mx_q4)) &&
             (of_before_round_q || fmt_of_after_round[fmt])) begin
-          fmt_result[fmt][FP_WIDTH-1:0] = {input_sign_q, MX_MAX_FINITE_ABS};
+          if (non_sat_mode && (fpnew_pkg::fp_format_e'(fmt) == fpnew_pkg::FP8)) begin
+            fmt_result[fmt][FP_WIDTH-1:0] = {input_sign_q, {EXP_BITS{1'b1}}, {MAN_BITS{1'b0}}};
+          end else if (non_sat_mode && (fpnew_pkg::fp_format_e'(fmt) == fpnew_pkg::FP8ALT)) begin
+            fmt_result[fmt][FP_WIDTH-1:0] = {1'b0, {EXP_BITS{1'b1}}, {MAN_BITS{1'b1}}};
+          end else begin
+            fmt_result[fmt][FP_WIDTH-1:0] = {input_sign_q, MX_MAX_FINITE_ABS};
+          end
         end else begin
           fmt_result[fmt][FP_WIDTH-1:0] = (src_is_int_q3 && mant_is_zero_q)
                                           ? '0
