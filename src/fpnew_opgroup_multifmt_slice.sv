@@ -143,7 +143,7 @@ or on 16b inputs producing 32b outputs");
   logic       dst_fmt_is_int, dst_is_cpk;
   logic [1:0] dst_vec_op; // info for vectorial results (for packing)
   logic [1:0] target_aux_d;
-  logic       is_up_cast, is_down_cast, mxi_is_up_cast, fi_is_up_cast;
+  logic       is_up_cast, is_down_cast, i2f_is_up_cast, f2i_is_up_cast;
 
   logic [SELECTOR_WIDTH-1:0] slot_select_imm;
   logic                     target_is_insert_d;
@@ -198,8 +198,8 @@ or on 16b inputs producing 32b outputs");
 
   assign is_up_cast     = fpnew_pkg::fp_width_gt(dst_fmt_i, src_fmt_i);
   assign is_down_cast   = fpnew_pkg::fp_width_gt(src_fmt_i, dst_fmt_i);
-  assign mxi_is_up_cast = fpnew_pkg::fp_width_gt_int(dst_fmt_i, int_fmt_i);
-  assign fi_is_up_cast  = fpnew_pkg::int_width_gt_fp(int_fmt_i, src_fmt_i);
+  assign i2f_is_up_cast = fpnew_pkg::fp_width_gt_int(dst_fmt_i, int_fmt_i);
+  assign f2i_is_up_cast = fpnew_pkg::int_width_gt_fp(int_fmt_i, src_fmt_i);
   assign op_is_vsum   = op_i == fpnew_pkg::VSUM ? 1'b1 : 1'b0;
 
   if (EnableSlotSelect) begin : gen_slot_select_enabled
@@ -287,6 +287,8 @@ or on 16b inputs producing 32b outputs");
         fpnew_pkg::get_lane_formats(Width, MERGED_FP_FORMATS, LANE);
     localparam fpnew_pkg::ifmt_logic_t ACTIVE_INT_FORMATS =
         fpnew_pkg::get_lane_int_formats(Width, MERGED_FP_FORMATS, IntFmtConfig, LANE);
+    localparam fpnew_pkg::ifmt_logic_t ACTIVE_MX_INT_FORMATS =
+        fpnew_pkg::get_lane_int_formats(Width, MxFpFmtConfig, MxIntFmtConfig, LANE);
     localparam int unsigned MAX_WIDTH = fpnew_pkg::max_fp_width(ACTIVE_FORMATS);
     localparam fpnew_pkg::fmt_logic_t PaceActiveFormats =
         fpnew_pkg::get_pace_lane_formats(ACTIVE_FORMATS, PaceFmtConfig);
@@ -352,23 +354,30 @@ or on 16b inputs producing 32b outputs");
       if (OpGroup == fpnew_pkg::CONV) begin : gen_conv_connections
         logic conv_is_up_cast;
         logic conv_src_lane_is_used;
+        logic conv_dst_lane_is_used;
+
         always_comb begin : conv_lane_activity
-          unique case (op_i)
-            fpnew_pkg::I2F: begin
-              conv_is_up_cast = mxi_is_up_cast;
-              conv_src_lane_is_used = CONV_INT_FORMATS[int_fmt_i];
-            end
+          conv_is_up_cast       = is_up_cast;
+          conv_src_lane_is_used = ACTIVE_FORMATS[src_fmt_i];   // default activity
+          conv_dst_lane_is_used = ACTIVE_FORMATS[dst_fmt_i];
+
+          unique case (op_i)                                   // integer cast activity
+            fpnew_pkg::I2F,
             fpnew_pkg::MI2F: begin
-              conv_is_up_cast = mxi_is_up_cast;
-              conv_src_lane_is_used = CONV_MX_INT_FORMATS[int_fmt_i];
+              conv_is_up_cast       = i2f_is_up_cast;
+              conv_src_lane_is_used = (op_i == fpnew_pkg::MI2F) ? ACTIVE_MX_INT_FORMATS[int_fmt_i]
+                                                               : ACTIVE_INT_FORMATS[int_fmt_i];
             end
-            fpnew_pkg::F2I: begin
-              conv_is_up_cast = fi_is_up_cast;
-              conv_src_lane_is_used = LANE_FORMATS[src_fmt_i];
-            end
+            fpnew_pkg::F2I,
             fpnew_pkg::F2MI: begin
-              conv_is_up_cast = fi_is_up_cast;
-              conv_src_lane_is_used = LANE_FORMATS[src_fmt_i];
+              conv_is_up_cast       = f2i_is_up_cast;
+              conv_dst_lane_is_used = (op_i == fpnew_pkg::F2MI) ? ACTIVE_MX_INT_FORMATS[int_fmt_i]
+                                                               : ACTIVE_INT_FORMATS[int_fmt_i];
+            end
+            fpnew_pkg::CPKAB,
+            fpnew_pkg::CPKCD: begin
+              conv_src_lane_is_used = CONV_FORMATS[src_fmt_i];  // activation with vcast of the additional operand
+              conv_dst_lane_is_used = CONV_FORMATS[dst_fmt_i];
             end
             fpnew_pkg::MXSCALE,
             fpnew_pkg::MXISCALE: begin
@@ -376,22 +385,11 @@ or on 16b inputs producing 32b outputs");
               conv_src_lane_is_used = (LANE == 0) & CONV_ALL_FORMATS[src_fmt_i];
             end
             default: begin
-              conv_is_up_cast = is_up_cast;
-              conv_src_lane_is_used = LANE_FORMATS[src_fmt_i];
             end
           endcase
         end
-        always_comb begin : conv_lane_used
-          if (!conv_is_up_cast) begin
-            lane_is_used = conv_src_lane_is_used;
-          end else begin
-            unique case (op_i)
-              fpnew_pkg::F2I:  lane_is_used = CONV_INT_FORMATS[int_fmt_i];
-              fpnew_pkg::F2MI: lane_is_used = CONV_MX_INT_FORMATS[int_fmt_i];
-              default:         lane_is_used = LANE_FORMATS[dst_fmt_i];
-            endcase
-          end
-        end
+
+        assign lane_is_used = conv_is_up_cast ? conv_dst_lane_is_used : conv_src_lane_is_used;
       end else begin : gen_nonconv_connections
         assign lane_is_used = (LANE_FORMATS[src_fmt_i] & ~is_up_cast) |
                               (LANE_FORMATS[dst_fmt_i] &  is_up_cast) |
@@ -483,7 +481,7 @@ or on 16b inputs producing 32b outputs");
             op0_window_sel = fpnew_pkg::pick_op0_window(
                 op0_window_table, int_widx, 3'd0, 5'd0);
             local_operands[0] = op0_window_sel[LANE_WIDTH-1:0];
-            if (EnableMXConv && vectorial_op && (slot_select_imm != '0) && mxi_is_up_cast) begin
+            if (EnableMXConv && vectorial_op && (slot_select_imm != '0) && i2f_is_up_cast) begin
               op0_window_sel = fpnew_pkg::pick_op0_window(
                   op0_window_table, int_widx, dst_nidx, subgroup_sel);
               local_operands[0] = op0_window_sel[LANE_WIDTH-1:0];

@@ -28,6 +28,15 @@ Versions of the IP in the same major relase are "pin-compatible" with each other
 - Fix upper-half operand selection of vectorial F2F up-casts in `fpnew_opgroup_multifmt_slice` (`MAX_FP_WIDTH/2` -> `Width/2`)
 - Fix float-to-integer conversions in fpnew_cast_multi by correcting overflow detection for INT_MIN, applying sign-extension after rounding, and detecting invalid negative-to-unsigned conversions that wrap around to zero.
 - Keep infinities exact (no NX, no largest-finite result) in FP-to-FP conversions of `fpnew_cast_multi` (`F2F`, `CPKAB`, `CPKCD`, `FNF`, `M2F`)
+- Restrict vectorial cast results and exception flags to participating lanes while retaining the two-operand CPK path.
+- Fix I2F overflow to raise `OF` and `NX` instead of `NV`, and ignore floating-point infinity classification for integer inputs.
+- Suppress `UF` when a floating-point conversion overflows and saturates.
+- Raise `OF` and `NX` when `F2M` saturates an infinite input, including for FP8 (E5M2).
+- Raise `NV` for NaN inputs or scales when the `F2M` destination cannot encode NaN.
+- Ignore floating-point signalling-NaN classification of integer operands in `MI2F`.
+- Raise `OF` and `NX` for `F2MI` saturation; retain `NV` for invalid inputs.
+- Compute `MXSCALE` and `MXISCALE` flags from the E8M0 scale exponent and source classification, and pipeline them with the scale result.
+- Detect `UF` at the subnormal-to-normal rounding boundary for floating-point cast destinations with infinity support, following OpenHW CVFPU PR #168.
 - Fix the `fpnew_mxdotp_multi` "accumulator dominates" result: round it in RTZ/RDN/RUP/ROD, give a zero accumulator the sign of a nonzero SoP, and raise UF when the result is tiny and inexact
 
 ## [pulp-v0.3.0] - 2026-07-20

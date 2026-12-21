@@ -649,23 +649,31 @@ module fpnew_cast_multi #(
 
   // MXSCALE/MXISCALE: the E8M0 block scale is the re-biased destination exponent, saturated
   logic [fpnew_pkg::MX_SCALE_WIDTH-1:0] mxscale_byte;
-  if (EnableMXScale) begin : gen_mxscale_byte
+  fpnew_pkg::status_t mxscale_status;
+  if (EnableMXScale) begin : gen_mxscale_result
     always_comb begin
-      if (info_q.is_inf || info_q.is_nan || !info_q.is_boxed)
+      mxscale_byte = '0;
+      mxscale_status = '0;
+      if (info_q.is_inf || info_q.is_nan || !info_q.is_boxed) begin
         mxscale_byte = fpnew_pkg::MX_SCALE_NAN_BITS;
-      else if (mid_pipe_mant_zero_q[NUM_MID_REGS])
-        mxscale_byte = '0;
-      else if (destination_exp_q >= signed'(255))
-        mxscale_byte = 8'hFE;
-      else if (destination_exp_q <= signed'(0))
-        mxscale_byte = '0;
-      else
-        mxscale_byte = destination_exp_q[7:0];
+        mxscale_status.NV = info_q.is_inf || info_q.is_signalling;
+      end else if (!mid_pipe_mant_zero_q[NUM_MID_REGS]) begin
+        if (destination_exp_q > signed'(254)) begin
+          mxscale_byte = 8'hFE;
+          mxscale_status.OF = 1'b1;
+          mxscale_status.NX = 1'b1;
+        end else if (destination_exp_q < signed'(0)) begin
+          mxscale_status.UF = 1'b1;
+          mxscale_status.NX = 1'b1;
+        end else begin
+          mxscale_byte = destination_exp_q[7:0];
+        end
+      end
     end
-  end else begin : gen_no_mxscale_byte
+  end else begin : gen_no_mxscale_result
     assign mxscale_byte = '0;
+    assign mxscale_status = '0;
   end
-
 
   // Perform adjustments to mantissa and exponent
   always_comb begin : cast_value
@@ -755,6 +763,7 @@ module fpnew_cast_multi #(
   logic                      dst_is_mx_q3, dst_is_mxi_q3, dst_is_mxscale_q3, dst_is_mxiscale_q3;
   logic                      scale_is_nan_q3;
   logic [fpnew_pkg::MX_SCALE_WIDTH-1:0] mxscale_byte_q3;
+  fpnew_pkg::status_t mxscale_status_q3;
 
   // Internal pipeline signals, index i holds signal after i register stages
   logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_dst_is_mx_q;
@@ -763,10 +772,12 @@ module fpnew_cast_multi #(
   logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_dst_is_mxiscale_q;
   logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_scale_nan_q;
   logic                   [0:NUM_MO_EARLY_REGS][fpnew_pkg::MX_SCALE_WIDTH-1:0] mo_early_pipe_mxscale_byte_q;
+  fpnew_pkg::status_t     [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_mxscale_status_q;
   logic                   [0:NUM_MO_EARLY_REGS][INT_EXP_WIDTH-1:0]  mo_early_pipe_final_exp_q;
   logic                   [0:NUM_MO_EARLY_REGS][SUPER_MAN_BITS-1:0] mo_early_pipe_final_mant_q;
   logic                   [0:NUM_MO_EARLY_REGS][MAX_INT_WIDTH-1:0]  mo_early_pipe_final_int_q;
   logic                   [0:NUM_MO_EARLY_REGS][1:0]                mo_early_pipe_fp_round_sticky_bits_q;
+  logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_tiny_boundary_bit_q;
   logic                   [0:NUM_MO_EARLY_REGS][1:0]                mo_early_pipe_int_round_sticky_bits_q;
   logic                   [0:NUM_MO_EARLY_REGS][1:0]                mo_early_pipe_round_sticky_bits_q;
   logic                   [0:NUM_MO_EARLY_REGS]                     mo_early_pipe_of_before_round_q;
@@ -795,6 +806,7 @@ module fpnew_cast_multi #(
   assign mo_early_pipe_final_mant_q[0]            = final_mant;
   assign mo_early_pipe_final_int_q[0]             = final_int;
   assign mo_early_pipe_fp_round_sticky_bits_q[0]  = fp_round_sticky_bits;
+  assign mo_early_pipe_tiny_boundary_bit_q[0]     = destination_mant[NUM_FP_STICKY-1];
   assign mo_early_pipe_int_round_sticky_bits_q[0] = int_round_sticky_bits;
   assign mo_early_pipe_round_sticky_bits_q[0]     = round_sticky_bits;
   assign mo_early_pipe_of_before_round_q[0]       = of_before_round;
@@ -810,6 +822,7 @@ module fpnew_cast_multi #(
   assign mo_early_pipe_dst_is_mxiscale_q[0]       = dst_is_mxiscale_q2;
   assign mo_early_pipe_scale_nan_q[0]             = scale_is_nan_q2;
   assign mo_early_pipe_mxscale_byte_q[0]          = mxscale_byte;
+  assign mo_early_pipe_mxscale_status_q[0]        = mxscale_status;
   assign mo_early_pipe_info_q[0]                  = mid_pipe_info_q[NUM_MID_REGS];
   assign mo_early_pipe_mant_zero_q[0]             = mid_pipe_mant_zero_q[NUM_MID_REGS];
   assign mo_early_pipe_op_mod_q[0]                = mid_pipe_op_mod_q[NUM_MID_REGS];
@@ -842,6 +855,7 @@ module fpnew_cast_multi #(
     `FFL(mo_early_pipe_final_int_q[i+1],             mo_early_pipe_final_int_q[i],             reg_ena, '0)
     `FFL(mo_early_pipe_of_before_round_q[i+1],       mo_early_pipe_of_before_round_q[i],       reg_ena, '0)
     `FFL(mo_early_pipe_fp_round_sticky_bits_q[i+1],  mo_early_pipe_fp_round_sticky_bits_q[i],  reg_ena, '0)
+    `FFL(mo_early_pipe_tiny_boundary_bit_q[i+1],     mo_early_pipe_tiny_boundary_bit_q[i],     reg_ena, '0)
     `FFL(mo_early_pipe_int_round_sticky_bits_q[i+1], mo_early_pipe_int_round_sticky_bits_q[i], reg_ena, '0)
     `FFL(mo_early_pipe_round_sticky_bits_q[i+1],     mo_early_pipe_round_sticky_bits_q[i],     reg_ena, '0)
     `FFL(mo_early_pipe_input_sign_q[i+1],            mo_early_pipe_input_sign_q[i],            reg_ena, '0)
@@ -856,6 +870,7 @@ module fpnew_cast_multi #(
     `FFL(mo_early_pipe_dst_is_mxiscale_q[i+1],       mo_early_pipe_dst_is_mxiscale_q[i],       reg_ena, '0)
     `FFL(mo_early_pipe_scale_nan_q[i+1],             mo_early_pipe_scale_nan_q[i],             reg_ena, '0)
     `FFL(mo_early_pipe_mxscale_byte_q[i+1],          mo_early_pipe_mxscale_byte_q[i],          reg_ena, '0)
+    `FFL(mo_early_pipe_mxscale_status_q[i+1],        mo_early_pipe_mxscale_status_q[i],        reg_ena, '0)
     `FFL(mo_early_pipe_info_q[i+1],                  mo_early_pipe_info_q[i],                  reg_ena, '0)
     `FFL(mo_early_pipe_mant_zero_q[i+1],             mo_early_pipe_mant_zero_q[i],             reg_ena, '0)
     `FFL(mo_early_pipe_op_mod_q[i+1],                mo_early_pipe_op_mod_q[i],                reg_ena, '0)
@@ -868,18 +883,19 @@ module fpnew_cast_multi #(
     `FFL(mo_early_pipe_aux_q[i+1],                   mo_early_pipe_aux_q[i],                   reg_ena, AuxType'('0))
   end
   // Output stage: assign selected pipe outputs to signals for later use
-  assign final_exp_q   = mo_early_pipe_final_exp_q[NUM_MO_EARLY_REGS];
-  assign final_mant_q  = mo_early_pipe_final_mant_q[NUM_MO_EARLY_REGS];
-  assign final_int_q   = mo_early_pipe_final_int_q[NUM_MO_EARLY_REGS];
-  assign dst_is_int_q2 = mo_early_pipe_dst_is_int_q[NUM_MO_EARLY_REGS];
-  assign int_fmt_q3    = mo_early_pipe_int_fmt_q[NUM_MO_EARLY_REGS];
-  assign dst_fmt_q3    = mo_early_pipe_dst_fmt_q[NUM_MO_EARLY_REGS];
+  assign final_exp_q        = mo_early_pipe_final_exp_q[NUM_MO_EARLY_REGS];
+  assign final_mant_q       = mo_early_pipe_final_mant_q[NUM_MO_EARLY_REGS];
+  assign final_int_q        = mo_early_pipe_final_int_q[NUM_MO_EARLY_REGS];
+  assign dst_is_int_q2      = mo_early_pipe_dst_is_int_q[NUM_MO_EARLY_REGS];
+  assign int_fmt_q3         = mo_early_pipe_int_fmt_q[NUM_MO_EARLY_REGS];
+  assign dst_fmt_q3         = mo_early_pipe_dst_fmt_q[NUM_MO_EARLY_REGS];
   assign dst_is_mx_q3       = mo_early_pipe_dst_is_mx_q[NUM_MO_EARLY_REGS];
   assign dst_is_mxi_q3      = mo_early_pipe_dst_is_mxi_q[NUM_MO_EARLY_REGS];
   assign dst_is_mxscale_q3  = mo_early_pipe_dst_is_mxscale_q[NUM_MO_EARLY_REGS];
   assign dst_is_mxiscale_q3 = mo_early_pipe_dst_is_mxiscale_q[NUM_MO_EARLY_REGS];
   assign scale_is_nan_q3    = mo_early_pipe_scale_nan_q[NUM_MO_EARLY_REGS];
   assign mxscale_byte_q3    = mo_early_pipe_mxscale_byte_q[NUM_MO_EARLY_REGS];
+  assign mxscale_status_q3  = mo_early_pipe_mxscale_status_q[NUM_MO_EARLY_REGS];
 
   // ------------------------------
   // Rounding and classification 1
@@ -940,11 +956,13 @@ module fpnew_cast_multi #(
   logic                               op_mod_q3;
   fpnew_pkg::fp_info_t                info_q2;
   logic [1:0]                         fp_round_sticky_bits_q, int_round_sticky_bits_q;
+  logic                               tiny_boundary_bit_q;
   logic signed [INT_EXP_WIDTH-1:0]    input_exp_q2;
   logic                               of_before_round_q;
   logic                               dst_is_mx_q4, dst_is_mxi_q4, dst_is_mxscale_q4, dst_is_mxiscale_q4;
   logic                               scale_is_nan_q4;
   logic [fpnew_pkg::MX_SCALE_WIDTH-1:0] mxscale_byte_q4;
+  fpnew_pkg::status_t mxscale_status_q4;
 
   // Internal pipeline signals, index i holds signal after i register stages
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_dst_is_mx_q;
@@ -953,11 +971,13 @@ module fpnew_cast_multi #(
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_dst_is_mxiscale_q;
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_scale_nan_q;
   logic                   [0:NUM_MO_LATE_REGS][fpnew_pkg::MX_SCALE_WIDTH-1:0] mo_late_pipe_mxscale_byte_q;
+  fpnew_pkg::status_t     [0:NUM_MO_LATE_REGS]                    mo_late_pipe_mxscale_status_q;
   logic                   [0:NUM_MO_LATE_REGS][WIDTH-1:0]         mo_late_pipe_pre_round_abs_q;
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_input_sign_q;
   logic                   [0:NUM_MO_LATE_REGS][1:0]               mo_late_pipe_round_sticky_bits_q;
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_mant_zero_q;
   logic                   [0:NUM_MO_LATE_REGS][1:0]               mo_late_pipe_fp_round_sticky_bits_q;
+  logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_tiny_boundary_bit_q;
   logic                   [0:NUM_MO_LATE_REGS][1:0]               mo_late_pipe_int_round_sticky_bits_q;
   logic signed            [0:NUM_MO_LATE_REGS][INT_EXP_WIDTH-1:0] mo_late_pipe_input_exp_q;
   logic                   [0:NUM_MO_LATE_REGS]                    mo_late_pipe_of_before_round_q;
@@ -980,6 +1000,7 @@ module fpnew_cast_multi #(
   assign mo_late_pipe_pre_round_abs_q[0]            = pre_round_abs;
   assign mo_late_pipe_round_sticky_bits_q[0]        = mo_early_pipe_round_sticky_bits_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_fp_round_sticky_bits_q[0]     = mo_early_pipe_fp_round_sticky_bits_q[NUM_MO_EARLY_REGS];
+  assign mo_late_pipe_tiny_boundary_bit_q[0]        = mo_early_pipe_tiny_boundary_bit_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_int_round_sticky_bits_q[0]    = mo_early_pipe_int_round_sticky_bits_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_input_exp_q[0]                = mo_early_pipe_input_exp_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_of_before_round_q[0]          = mo_early_pipe_of_before_round_q[NUM_MO_EARLY_REGS];
@@ -992,6 +1013,7 @@ module fpnew_cast_multi #(
   assign mo_late_pipe_dst_is_mxiscale_q[0]          = dst_is_mxiscale_q3;
   assign mo_late_pipe_scale_nan_q[0]                = scale_is_nan_q3;
   assign mo_late_pipe_mxscale_byte_q[0]             = mxscale_byte_q3;
+  assign mo_late_pipe_mxscale_status_q[0]           = mxscale_status_q3;
   assign mo_late_pipe_info_q[0]                     = mo_early_pipe_info_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_op_mod_q[0]                   = mo_early_pipe_op_mod_q[NUM_MO_EARLY_REGS];
   assign mo_late_pipe_rnd_mode_q[0]                 = mo_early_pipe_rnd_mode_q[NUM_MO_EARLY_REGS];
@@ -1024,6 +1046,7 @@ module fpnew_cast_multi #(
     `FFL(mo_late_pipe_dst_is_mxiscale_q[i+1],       mo_late_pipe_dst_is_mxiscale_q[i],       reg_ena, '0)
     `FFL(mo_late_pipe_scale_nan_q[i+1],             mo_late_pipe_scale_nan_q[i],             reg_ena, '0)
     `FFL(mo_late_pipe_mxscale_byte_q[i+1],          mo_late_pipe_mxscale_byte_q[i],          reg_ena, '0)
+    `FFL(mo_late_pipe_mxscale_status_q[i+1],        mo_late_pipe_mxscale_status_q[i],        reg_ena, '0)
     `FFL(mo_late_pipe_src_is_int_q[i+1],            mo_late_pipe_src_is_int_q[i],            reg_ena, '0)
     `FFL(mo_late_pipe_pre_round_abs_q[i+1],         mo_late_pipe_pre_round_abs_q[i],         reg_ena, '0)
     `FFL(mo_late_pipe_round_sticky_bits_q[i+1],     mo_late_pipe_round_sticky_bits_q[i],     reg_ena, '0)
@@ -1031,6 +1054,7 @@ module fpnew_cast_multi #(
     `FFL(mo_late_pipe_of_before_round_q[i+1],       mo_late_pipe_of_before_round_q[i],       reg_ena, '0)
     `FFL(mo_late_pipe_input_sign_q[i+1],            mo_late_pipe_input_sign_q[i],            reg_ena, '0)
     `FFL(mo_late_pipe_fp_round_sticky_bits_q[i+1],  mo_late_pipe_fp_round_sticky_bits_q[i],  reg_ena, '0)
+    `FFL(mo_late_pipe_tiny_boundary_bit_q[i+1],     mo_late_pipe_tiny_boundary_bit_q[i],     reg_ena, '0)
     `FFL(mo_late_pipe_int_round_sticky_bits_q[i+1], mo_late_pipe_int_round_sticky_bits_q[i], reg_ena, '0)
     `FFL(mo_late_pipe_info_q[i+1],                  mo_late_pipe_info_q[i],                  reg_ena, '0)
     `FFL(mo_late_pipe_mant_zero_q[i+1],             mo_late_pipe_mant_zero_q[i],             reg_ena, '0)
@@ -1055,6 +1079,7 @@ module fpnew_cast_multi #(
   assign op_mod_q3               = mo_late_pipe_op_mod_q[NUM_MO_LATE_REGS];
   assign info_q2                 = mo_late_pipe_info_q[NUM_MO_LATE_REGS];
   assign fp_round_sticky_bits_q  = mo_late_pipe_fp_round_sticky_bits_q[NUM_MO_LATE_REGS];
+  assign tiny_boundary_bit_q     = mo_late_pipe_tiny_boundary_bit_q[NUM_MO_LATE_REGS];
   assign int_round_sticky_bits_q = mo_late_pipe_int_round_sticky_bits_q[NUM_MO_LATE_REGS];
   assign input_exp_q2            = mo_late_pipe_input_exp_q[NUM_MO_LATE_REGS];
   assign of_before_round_q       = mo_late_pipe_of_before_round_q[NUM_MO_LATE_REGS];
@@ -1064,6 +1089,7 @@ module fpnew_cast_multi #(
   assign dst_is_mxiscale_q4      = mo_late_pipe_dst_is_mxiscale_q[NUM_MO_LATE_REGS];
   assign scale_is_nan_q4         = mo_late_pipe_scale_nan_q[NUM_MO_LATE_REGS];
   assign mxscale_byte_q4         = mo_late_pipe_mxscale_byte_q[NUM_MO_LATE_REGS];
+  assign mxscale_status_q4       = mo_late_pipe_mxscale_status_q[NUM_MO_LATE_REGS];
 
   // ------------------------------
   // Rounding and classification 2
@@ -1125,7 +1151,15 @@ module fpnew_cast_multi #(
         mx_max_finite_abs_wide = '0;
         mx_max_finite_abs_wide[EXP_BITS+MAN_BITS-1:0] = MX_MAX_FINITE_ABS;
         // detect of / uf
-        fmt_uf_after_round[fmt] = rounded_abs[EXP_BITS+MAN_BITS-1:MAN_BITS] == '0; // denormal
+        fmt_uf_after_round[fmt] = (rounded_abs[EXP_BITS+MAN_BITS-1:MAN_BITS] == '0) ||
+                                  (!dst_is_mx_q4 &&
+                                   fpnew_pkg::fp_fmt_has_inf(fpnew_pkg::fp_format_e'(fmt), 1'b0) &&
+                                   (pre_round_abs_q[EXP_BITS+MAN_BITS-1:MAN_BITS] == '0) &&
+                                   (rounded_abs[EXP_BITS+MAN_BITS-1:MAN_BITS] == 1) &&
+                                   ((round_sticky_bits_q != 2'b11) ||
+                                    (!tiny_boundary_bit_q &&
+                                     ((rnd_mode_q == fpnew_pkg::RNE) ||
+                                      (rnd_mode_q == fpnew_pkg::RMM)))));
         fmt_of_after_round[fmt] = !fpnew_pkg::fp_fmt_has_inf(fpnew_pkg::fp_format_e'(fmt), dst_is_mx_q4) ?
                                   (rounded_abs > mx_max_finite_abs_wide) :
                                   (rounded_abs[EXP_BITS+MAN_BITS-1:MAN_BITS] == '1);
@@ -1256,8 +1290,13 @@ module fpnew_cast_multi #(
                                                                      info_q2.is_nan |
                                                                      ~info_q2.is_boxed));
 
-  // Signalling input NaNs raise invalid flag, otherwise no flags set
-  assign fp_special_status = '{NV: info_q2.is_signalling, default: 1'b0};
+  // Only classify signalling NaNs in floating-point operands.
+  assign fp_special_status = '{
+    NV: (!src_is_int_q3 && info_q2.is_signalling) ||
+        (dst_is_mx_q4 && (info_q2.is_nan || scale_is_nan_q4 || !info_q2.is_boxed) &&
+         !fpnew_pkg::fp_fmt_has_nan(dst_fmt_q4)),
+    default: 1'b0
+  };
 
   // Assemble result according to destination format
   assign fp_special_result = fmt_special_result[dst_fmt_q4];  // destination format
@@ -1303,8 +1342,11 @@ module fpnew_cast_multi #(
                                  (~info_q2.is_zero & (of_before_round_q | of_after_round |
                                  (input_sign_q & op_mod_q3 & ~rounded_int_res_zero)));
 
-  // All integer special cases are invalid
-  assign int_special_status = '{NV: 1'b1, default: 1'b0};
+  // MX integer casts saturate on overflow and infinity, while NaNs remain invalid.
+  assign int_special_status = dst_is_mxi_q4 && !scale_is_nan_q4 &&
+                              !info_q2.is_nan && info_q2.is_boxed
+                              ? '{OF: 1'b1, NX: 1'b1, default: 1'b0}
+                              : '{NV: 1'b1, default: 1'b0};
 
   // Assemble result according to destination format
   assign int_special_result = ifmt_special_result[int_fmt_q4]; // destination format
@@ -1317,12 +1359,15 @@ module fpnew_cast_multi #(
   logic [WIDTH-1:0]   fp_result, int_result;
   fpnew_pkg::status_t fp_status, int_status;
 
-  assign fp_regular_status.NV = src_is_int_q3 & (of_before_round_q | of_after_round); // overflow is invalid for I2F casts
-  assign fp_regular_status.DZ = 1'b0; // no divisions
-  assign fp_regular_status.OF = ~src_is_int_q3 & (~info_q2.is_inf & (of_before_round_q | of_after_round)); // inf casts no OF
-  assign fp_regular_status.UF = uf_after_round & fp_regular_status.NX;
-  assign fp_regular_status.NX = src_is_int_q3 ? (| fp_round_sticky_bits_q) // overflow is invalid in i2f
-                                              : (| fp_round_sticky_bits_q) | (~info_q2.is_inf & (of_before_round_q | of_after_round));
+  logic fp_overflow, fp_inexact;
+  assign fp_overflow = (of_before_round_q || of_after_round) &&
+                       (src_is_int_q3 || !info_q2.is_inf || dst_is_mx_q4 ||
+                        !fpnew_pkg::fp_fmt_has_inf(dst_fmt_q4, 1'b0));
+  assign fp_inexact = fp_overflow || (|fp_round_sticky_bits_q);
+  assign fp_regular_status = '{
+    NV: 1'b0, DZ: 1'b0, OF: fp_overflow, UF: uf_after_round && fp_inexact && !fp_overflow,
+    NX: fp_inexact
+  };
   assign int_regular_status = '{NX: (| int_round_sticky_bits_q), default: 1'b0};
 
   assign fp_result  = fp_result_is_special  ? fp_special_result  : fmt_result[dst_fmt_q4];
@@ -1336,15 +1381,17 @@ module fpnew_cast_multi #(
   logic               extension_bit;
 
   // Select output depending on special case detection
-  if (EnableMXScale) begin : gen_mxscale_result
-    logic [WIDTH-1:0] mxscale_result;
-    assign mxscale_result = {{(WIDTH-fpnew_pkg::MX_SCALE_WIDTH){1'b0}}, mxscale_byte_q4};
-    assign result_d = (dst_is_mxscale_q4 || dst_is_mxiscale_q4) ? mxscale_result :
+  if (EnableMXScale) begin : gen_select_mxscale
+    logic [WIDTH-1:0] mxscale_data;
+    assign mxscale_data = {{(WIDTH-fpnew_pkg::MX_SCALE_WIDTH){1'b0}}, mxscale_byte_q4};
+    assign result_d = (dst_is_mxscale_q4 || dst_is_mxiscale_q4) ? mxscale_data :
                       dst_is_int_q3 ? int_result : fp_result;
-  end else begin : gen_no_mxscale_result
+    assign status_d = (dst_is_mxscale_q4 || dst_is_mxiscale_q4) ? mxscale_status_q4 :
+                      dst_is_int_q3 ? int_status : fp_status;
+  end else begin : gen_no_select_mxscale
     assign result_d = dst_is_int_q3 ? int_result : fp_result;
+    assign status_d = dst_is_int_q3 ? int_status : fp_status;
   end
-  assign status_d = dst_is_int_q3 ? int_status : fp_status;
 
   // MSB of int result decides extension, otherwise NaN box
   assign extension_bit = dst_is_int_q3 ? int_result[WIDTH-1] : 1'b1;
