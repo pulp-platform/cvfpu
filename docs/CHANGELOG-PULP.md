@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/) a
 In this sense, we interpret the "Public API" of a hardware module as its port/parameter list.
 Versions of the IP in the same major relase are "pin-compatible" with each other. Minor relases are permitted to add new parameters as long as their default bindings ensure backwards compatibility.
 
-## [Unreleased]
+## [pulp-v0.4.0] - 2026-12-23
 
 ### Added
 - Add MX conversion operations to the `CONV` opgroup: `M2F`/`F2M` (MX FP <-> FP with a shared E8M0 scale), `MI2F`/`F2MI` (MX INT8 <-> FP), `MXSCALE`/`MXISCALE` (E8M0 scale computation) and `FNF` (FP -> FP conversion between formats whose widths are not a power-of-two multiple apart)
@@ -15,6 +15,7 @@ Versions of the IP in the same major relase are "pin-compatible" with each other
 - Add `EnableSlotSelect` and `EnableMXConv` fields to `fpu_features_t` to enable the slot insert mechanism and the MX conversion datapath
 - `MINMAX` with `op_mod_i` set compares and returns the magnitudes of `op[0]` and `op[1]` (absolute minimum / maximum); `op_mod_i` was previously ignored by `MINMAX`
 - Add non-saturating (non-sat) mode to `F2M`, selected through `op_mod_i`: `0` saturates; `1` produces signed Inf for E5M2 overflow and canonical NaN for E4M3 overflow. Formats without these encodings remain clamped.
+- Add `LaneWidth` and `VectorSize` parameters to `fpnew_mxdotp_multi` and a `VectorSize` parameter to `fpnew_mxdotp_multi_wrapper` (defaults 64 and 8, the previous fixed values); the FP6/FP4 vector sizes are derived from `VectorSize`
 
 ### Changed
 - **Breaking**: `fpu_features_t` gains the `EnableSlotSelect` and `EnableMXConv` fields; existing feature literals must add both (set them to `1'b0` to keep the previous behaviour)
@@ -24,7 +25,9 @@ Versions of the IP in the same major relase are "pin-compatible" with each other
 - `DEFAULT_SNITCH_PIPE` is now specified per format: FP6, FP6ALT and FP4 are enabled for `CONV` only and `DISABLED` elsewhere, `ADDMUL` is `MERGED` for FP32/FP64/FP16/FP16ALT only (no FP8/FP8ALT FMA), `DIVSQRT` is `MERGED` for FP32/FP16/FP16ALT only, and the pipeline depths are ADDMUL 2 (FP32/FP64) / 1 (FP16/FP16ALT), DIVSQRT 1, NONCOMP 0, CONV 2, DOTP 3, MXDOTP 3
 - Merged opgroup slices only build lanes for formats whose unit type is `MERGED` for that opgroup
 - `F2M` with `op_mod_i=0` saturates to the largest finite value for every element format, including FP8 (E5M2), which previously overflowed to infinity; `op_mod_i=1` selects the non-saturating (NONSAT) mode (`docs/README.md`)
-- - F2M status policy: finite overflow reports OF|NX in both SAT and NONSAT modes. SAT clamps ±Inf inputs and reports OF|NX; NONSAT preserves exact E5M2 infinities without OF/NX. E4M3 overflow maps to canonical NaN without adding NV
+- F2M status policy: finite overflow reports OF|NX in both SAT and NONSAT modes. SAT clamps ±Inf inputs and reports OF|NX; NONSAT preserves exact E5M2 infinities without OF/NX. E4M3 overflow maps to canonical NaN without adding NV
+- `fpnew_mxdotp_multi_pkg` no longer defines `VectorSize`, `NUM_OPERANDS` or the widths derived from them; they are computed per module from the `VectorSize` parameter
+- Restructure the `fpnew_mxdotp_multi` datapath around narrower pipeline cuts (shift amounts computed in stage 1, sum-of-products fused with the accumulator add, windowed normalisation shifter with a radix-4 leading-zero counter) and remove the submodules it supersedes
 
 ### Fixed
 - Fix upper-half operand selection of vectorial F2F up-casts in `fpnew_opgroup_multifmt_slice` (`MAX_FP_WIDTH/2` -> `Width/2`)
@@ -40,6 +43,8 @@ Versions of the IP in the same major relase are "pin-compatible" with each other
 - Compute `MXSCALE` and `MXISCALE` flags from the E8M0 scale exponent and source classification, and pipeline them with the scale result.
 - Detect `UF` at the subnormal-to-normal rounding boundary for floating-point cast destinations with infinity support, following OpenHW CVFPU PR #168.
 - Fix the `fpnew_mxdotp_multi` "accumulator dominates" result: round it in RTZ/RDN/RUP/ROD, give a zero accumulator the sign of a nonzero SoP, and raise UF when the result is tiny and inexact
+- Guard the FP6/FP4 vector slices of `fpnew_mxdotp_multi` against zero-width ranges
+- `fpnew_pace_fma_multi`: a non-PACE operation held off at the input while a PACE operation is in flight no longer enters the FMA
 
 ## [pulp-v0.3.0] - 2026-07-20
 
