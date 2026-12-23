@@ -134,7 +134,7 @@ Unless noted otherwise, the first operand `op[0]` is used for the operation.
 | `CPKCD`    | `1`      | Cast-and-pack `op[0]` and `op[1]` to entries 6, 7 of vector `op[2]`.                                                                                                                                             |
 | `FNF`      | `0`      | FP to FP cast between formats whose widths are not a power-of-two ratio apart (e.g. FP16 to FP6). Vectorial down-casts insert the result into the slot of `op[1]` selected by `op[2][11:8]`, up-casts take the selected source group. Between two MX-only formats (FP6, FP6ALT, FP4) both must be enabled in `FpFmtMask` |
 | `M2F`      | `0`      | MX FP to FP cast: `op[0]` (`src_fmt_i`) scaled by the E8M0 block scale `op[2][7:0]`, converted to `dst_fmt_i`                                                                                                     |
-| `F2M`      | `0`      | FP to MX FP cast: `op[0]` (`src_fmt_i`) divided by the block scale `op[2][7:0]`, converted (saturating) to `dst_fmt_i` and inserted into the selected slot of `op[1]`                                            |
+| `F2M`      | `0`      | FP to MX FP cast: `op[0]` (`src_fmt_i`) divided by the block scale `op[2][7:0]`, converted to `dst_fmt_i` and inserted into the selected slot of `op[1]`. `op_mod_i=0` saturates; `op_mod_i=1` emits Inf for E5M2 overflow and canonical NaN for E4M3 overflow. Exact E5M2 infinities are preserved without OF/NX in NONSAT mode. FP6/FP4 have no Inf/NaN encoding and remain clamped. |
 | `MI2F`     | `0`      | As `M2F` with INT8 source elements (`int_fmt_i`)                                                                                                                                                                 |
 | `F2MI`     | `0`      | As `F2M` with INT8 result elements (`int_fmt_i`)                                                                                                                                                                 |
 | `MXSCALE`  | `0`      | E8M0 block scale that maps `op[0]` (`src_fmt_i`) onto the largest exponent of the MX format `dst_fmt_i`, inserted as a byte into the selected slot of `op[1]`. Inf/NaN give `0xFF`, zero `0x00`, saturates at `0xFE` |
@@ -143,6 +143,8 @@ Unless noted otherwise, the first operand `op[0]` is used for the operation.
 | `PACE_INV`  | `0`      | PACE reciprocal (1/op[0]).
 | `PACE_SQRT` | `0`      | PACE square root.                                  |
 | `PACE_RSQRT`| `0`      | PACE reciprocal square root (1/sqrt(op[0])).                |
+
+For F2M, the OCP MX numerical contract defines the finite overflow encodings and the E5M2/E4M3 Inf/NaN behavior. Finite overflow reports OF|NX in both SAT and NONSAT modes. SAT mode clamps ±Inf inputs and reports OF|NX; NONSAT preserves exact ±Inf in E5M2 without OF/NX. E4M3 overflow maps to canonical NaN without adding NV. Existing NaN and underflow flag behavior is unchanged.
 
 ##### `fp_format_e` - FP Formats
 
