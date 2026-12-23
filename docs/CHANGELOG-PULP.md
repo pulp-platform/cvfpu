@@ -24,7 +24,7 @@ Versions of the IP in the same major relase are "pin-compatible" with each other
 - `DEFAULT_SNITCH_PIPE` is now specified per format: FP6, FP6ALT and FP4 are enabled for `CONV` only and `DISABLED` elsewhere, `ADDMUL` is `MERGED` for FP32/FP64/FP16/FP16ALT only (no FP8/FP8ALT FMA), `DIVSQRT` is `MERGED` for FP32/FP16/FP16ALT only, and the pipeline depths are ADDMUL 2 (FP32/FP64) / 1 (FP16/FP16ALT), DIVSQRT 1, NONCOMP 0, CONV 2, DOTP 3, MXDOTP 3
 - Merged opgroup slices only build lanes for formats whose unit type is `MERGED` for that opgroup
 - `F2M` with `op_mod_i=0` saturates to the largest finite value for every element format, including FP8 (E5M2), which previously overflowed to infinity; `op_mod_i=1` selects the non-saturating (NONSAT) mode (`docs/README.md`)
-- F2M status policy: finite overflow and ±Inf input report OF|NX in both SAT and NONSAT modes; E4M3 overflow does not add NV. This flag policy is local and separate from the OCP numerical requirements
+- - F2M status policy: finite overflow reports OF|NX in both SAT and NONSAT modes. SAT clamps ±Inf inputs and reports OF|NX; NONSAT preserves exact E5M2 infinities without OF/NX. E4M3 overflow maps to canonical NaN without adding NV
 
 ### Fixed
 - Fix upper-half operand selection of vectorial F2F up-casts in `fpnew_opgroup_multifmt_slice` (`MAX_FP_WIDTH/2` -> `Width/2`)
